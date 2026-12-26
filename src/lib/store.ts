@@ -41,7 +41,9 @@ import type {
 } from "./types";
 import { averageProgress, clampProgress, sortCheckIns } from "./utils";
 
-const DATA_DIR = path.join(process.cwd(), "data");
+const DATA_DIR = process.env.VERCEL
+  ? path.join("/tmp", "checkindesk")
+  : path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "db.json");
 const TMP_PATH = path.join(DATA_DIR, "db.json.tmp");
 const MAX_ACTIVITY = 30;
