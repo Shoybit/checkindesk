@@ -2,7 +2,7 @@
 
 import { CalendarSearch, ClipboardList, ListTodo, Plus, X } from "lucide-react";
 import { formatDateMedium } from "@/lib/date";
-import type { CheckIn, ViewMode } from "@/lib/types";
+import type { CheckIn, FocusTodo, ViewMode } from "@/lib/types";
 import { CheckInCard } from "./CheckInCard";
 import { Button } from "./ui/Button";
 import { EmptyState } from "./ui/EmptyState";
@@ -17,6 +17,10 @@ interface CheckInFeedProps {
   latestId?: string;
   mode: ViewMode;
   now: Date;
+  adminName?: string;
+  reviewerName?: string;
+  focusTodos?: FocusTodo[];
+  token?: string;
   onEdit?: (id: string) => void;
   onDelete?: (id: string) => void;
   onClearFilter: () => void;
@@ -25,6 +29,8 @@ interface CheckInFeedProps {
   heading?: string;
   emptyTitle?: string;
   emptyHint?: string;
+  activityHighlightId?: string | null;
+  hideHeader?: boolean;
 }
 
 export function CheckInFeed({
@@ -35,6 +41,10 @@ export function CheckInFeed({
   latestId,
   mode,
   now,
+  adminName,
+  reviewerName,
+  focusTodos,
+  token,
   onEdit,
   onDelete,
   onClearFilter,
@@ -43,40 +53,49 @@ export function CheckInFeed({
   heading,
   emptyTitle,
   emptyHint,
+  activityHighlightId,
+  hideHeader = false,
 }: CheckInFeedProps) {
   const isOwner = mode === "owner";
 
   return (
-    <section id="timeline" aria-labelledby="timeline-heading" className="scroll-mt-36 space-y-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ListTodo className="size-4 text-zinc-500" aria-hidden />
-          <h2 id="timeline-heading" className="text-sm font-semibold tracking-tight text-zinc-100">
-            {heading ?? (isOwner ? "Check-in timeline" : "Review timeline")}
-          </h2>
-          <span
-            className="inline-flex h-5 min-w-[22px] items-center justify-center rounded-md border border-line bg-surface px-1.5 font-mono text-[10px] font-medium tabular-nums text-zinc-400"
-            aria-label={`${checkIns.length} shown`}
-          >
-            {checkIns.length}
-          </span>
+    <section
+      id="timeline"
+      aria-labelledby={hideHeader ? undefined : "timeline-heading"}
+      aria-label={hideHeader ? heading ?? (isOwner ? "Check-in timeline" : "Review timeline") : undefined}
+      className="scroll-mt-36 space-y-3.5"
+    >
+      {!hideHeader ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ListTodo className="size-4 text-zinc-500" aria-hidden />
+            <h2 id="timeline-heading" className="text-sm font-semibold tracking-tight text-zinc-100">
+              {heading ?? (isOwner ? "Check-in timeline" : "Review timeline")}
+            </h2>
+            <span
+              className="inline-flex h-5 min-w-5.5 items-center justify-center rounded-md border border-line bg-surface px-1.5 font-mono text-[10px] font-medium tabular-nums text-zinc-400"
+              aria-label={`${checkIns.length} shown`}
+            >
+              {checkIns.length}
+            </span>
+          </div>
+          {selectedDate ? (
+            <button
+              type="button"
+              onClick={onClearFilter}
+              aria-label={`Clear date filter for ${formatDateMedium(selectedDate)}`}
+              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 text-[11px] font-medium text-indigo-200 transition-colors duration-150 hover:bg-indigo-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60"
+            >
+              <CalendarSearch className="size-3" aria-hidden />
+              Filtered:
+              <span className="font-mono tabular-nums">{formatDateMedium(selectedDate)}</span>
+              <X className="size-3" aria-hidden />
+            </button>
+          ) : (
+            <span className="text-[11px] text-zinc-600">Newest first</span>
+          )}
         </div>
-        {selectedDate ? (
-          <button
-            type="button"
-            onClick={onClearFilter}
-            aria-label={`Clear date filter for ${formatDateMedium(selectedDate)}`}
-            className="inline-flex h-7 items-center gap-1.5 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 text-[11px] font-medium text-indigo-200 transition-colors duration-150 hover:bg-indigo-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60"
-          >
-            <CalendarSearch className="size-3" aria-hidden />
-            Filtered:
-            <span className="font-mono tabular-nums">{formatDateMedium(selectedDate)}</span>
-            <X className="size-3" aria-hidden />
-          </button>
-        ) : (
-          <span className="text-[11px] text-zinc-600">Newest first</span>
-        )}
-      </div>
+      ) : null}
 
       {checkIns.length > 0 ? (
         <div className="space-y-4">
@@ -87,12 +106,17 @@ export function CheckInFeed({
               isToday={checkIn.date === today}
               isLatest={checkIn.id === latestId}
               highlighted={selectedDate === checkIn.date}
+              activityHighlighted={activityHighlightId === checkIn.id}
               mode={mode}
               now={now}
+              adminName={adminName}
+              reviewerName={reviewerName}
+              focusTodos={focusTodos}
+              today={today}
+              token={token}
               onEdit={isOwner ? onEdit : undefined}
               onDelete={isOwner ? onDelete : undefined}
               onCheckInUpdated={onCheckInUpdated}
-              hideNotes={mode === "reviewer" && checkIn.id === latestId}
             />
           ))}
         </div>

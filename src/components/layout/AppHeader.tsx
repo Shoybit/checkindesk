@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { CalendarDays, Eye, PenLine, Plus, Settings2, Users } from "lucide-react";
-import { formatDateMedium, formatTime, timeDhaka } from "@/lib/date";
+import { formatDateMedium, formatRelative, formatTime, formatTimestamp, timeDhaka } from "@/lib/date";
 import type { ActivityItem, ViewMode } from "@/lib/types";
 import { cn, initials } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
@@ -11,6 +11,9 @@ import { NotificationBell } from "./NotificationBell";
 
 interface AppHeaderProps {
   mode: ViewMode;
+  adminName?: string;
+  lastReviewedAt?: string;
+  lastReviewedBy?: string;
   /** Today's date in Asia/Dhaka (YYYY-MM-DD). */
   today: string;
   /** Only passed once workspace data has loaded on the client (keeps SSR hydration stable). */
@@ -24,6 +27,7 @@ interface AppHeaderProps {
   onNewCheckIn?: () => void;
   onMarkAllRead?: () => void | Promise<void>;
   onMarkOneRead?: (id: string) => void | Promise<void>;
+  onSelectActivity?: (item: ActivityItem) => void;
   reviewer?: { name: string; role: string } | null;
   /** Whether the reviewer link is live (default), loading, inactive, or unreachable. */
   reviewerStatus?: "live" | "loading" | "inactive" | "offline";
@@ -31,6 +35,9 @@ interface AppHeaderProps {
 
 export function AppHeader({
   mode,
+  adminName,
+  lastReviewedAt,
+  lastReviewedBy,
   today,
   now,
   activeSubs = 0,
@@ -42,6 +49,7 @@ export function AppHeader({
   onNewCheckIn,
   onMarkAllRead,
   onMarkOneRead,
+  onSelectActivity,
   reviewer,
   reviewerStatus = "live",
 }: AppHeaderProps) {
@@ -74,6 +82,20 @@ export function AppHeader({
             <span className="hidden sm:inline">{isOwner ? "Owner Mode" : "Reviewer View"}</span>
             <span className="sr-only">{isOwner ? "Owner Mode" : "Reviewer View"}</span>
           </span>
+          {adminName ? (
+            <span className="hidden max-w-[120px] truncate text-[11px] text-zinc-500 sm:inline">
+              {isOwner ? adminName : `Reviewing ${adminName}`}
+            </span>
+          ) : null}
+          {isOwner && lastReviewedAt ? (
+            <span
+              title={`${lastReviewedBy ? `Last viewed by ${lastReviewedBy} · ` : ""}${formatTimestamp(lastReviewedAt)}`}
+              className="hidden items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface/70 px-2 py-1 text-[10px] text-zinc-500 lg:inline-flex"
+            >
+              <Eye className="size-3 text-zinc-600" aria-hidden />
+              Last viewed · {formatRelative(lastReviewedAt, now ?? new Date())}
+            </span>
+          ) : null}
         </div>
 
         {/* Center: Dhaka date + timezone */}
@@ -104,6 +126,7 @@ export function AppHeader({
               now={now ?? new Date()}
               onMarkAllRead={onMarkAllRead}
               onMarkOneRead={onMarkOneRead}
+              onSelectActivity={onSelectActivity}
             />
           ) : null}
 

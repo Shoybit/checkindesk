@@ -198,14 +198,21 @@ export function NextMeetingCard({ checkIns, now, today, mode }: NextMeetingCardP
               className={buttonClass({ variant: "primary", size: "md", className: "w-full" })}
             >
               <Video className="size-4" aria-hidden />
-              {providerShortLabel(provider)}
+              {mode === "reviewer" ? "Join Meeting" : providerShortLabel(provider)}
               <ExternalLink className="size-3 opacity-70" aria-hidden />
             </a>
           ) : (
-            <span className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong px-3 text-xs text-zinc-500">
-              <VideoOff className="size-3.5" aria-hidden />
-              No meeting link
-            </span>
+            mode === "reviewer" ? (
+              <p className="inline-flex items-center gap-2 text-xs text-zinc-500">
+                <VideoOff className="size-3.5" aria-hidden />
+                Link pending from Admin
+              </p>
+            ) : (
+              <span className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong px-3 text-xs text-zinc-500">
+                <VideoOff className="size-3.5" aria-hidden />
+                No meeting link
+              </span>
+            )
           )}
         </div>
 

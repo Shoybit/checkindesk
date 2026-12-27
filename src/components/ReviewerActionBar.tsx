@@ -8,9 +8,6 @@ import {
   CalendarX2,
   Check,
   CheckCheck,
-  CheckCircle2,
-  Clock3,
-  ExternalLink,
   Loader2,
   MapPin,
   MessageSquarePlus,
@@ -22,23 +19,19 @@ import { apiFetch, errorMessage } from "@/lib/client";
 import {
   addDays,
   formatDateMedium,
-  formatRelative,
   formatTime,
   isoToDhakaDate,
   isoToDhakaTime,
   toDhakaInstant,
 } from "@/lib/date";
 import { collectMeetings, findOverlap, meetingTypeOf } from "@/lib/meetings";
-import { DECISION_META, statusSummary } from "@/lib/status";
 import type {
   CheckIn,
   ReviewDecision,
   ReviewRespondResponse,
   ReviewerWorkspaceState,
 } from "@/lib/types";
-import { averageProgress, cn, normalizeUrl, providerFromUrl, providerLabel } from "@/lib/utils";
-import { MeetingDateTime, MeetingModeBadge } from "./MeetingModeBadge";
-import { NoteThread } from "./NoteThread";
+import { cn, normalizeUrl } from "@/lib/utils";
 import { Button } from "./ui/Button";
 import { FieldError, Input, Textarea, labelClass } from "./ui/Field";
 import { useToast } from "./ui/Toast";
@@ -77,29 +70,15 @@ export function ReviewerActionBar({
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const response = checkIn.response;
-  const avg = averageProgress(checkIn.entries);
-  const projectCount = checkIn.entries.length;
   const meeting = checkIn.meeting;
   const pendingRequest = meeting?.rescheduleRequest;
   const meetingCancelled = meeting?.status === "CANCELLED";
   const counterPending = pendingRequest?.status === "PENDING_REVIEWER_APPROVAL" && !meetingCancelled;
-  const reviewerPending = pendingRequest?.status === "PENDING_ADMIN_APPROVAL" && !meetingCancelled;
   const hasApproved = response?.decision === "APPROVED" && !counterPending && !meetingCancelled;
 
   const isInPerson = meeting ? meetingTypeOf(meeting) === "IN_PERSON" : false;
   const meetingLocation = meeting?.location?.trim() ?? "";
   const meetUrl = meeting && !isInPerson ? normalizeUrl(meeting.url) : undefined;
-  const meetProvider = providerFromUrl(meetUrl);
-  const summary = statusSummary(checkIn, "reviewer", now);
-  const SummaryIcon =
-    summary.tone === "emerald"
-      ? CheckCircle2
-      : summary.tone === "rose"
-        ? CalendarX2
-        : summary.tone === "sky"
-          ? CalendarClock
-          : Clock3;
-
   const slots = collectMeetings(allCheckIns);
   const conflict =
     panel === "reschedule" && rescheduleDate && rescheduleTime
@@ -123,7 +102,10 @@ export function ReviewerActionBar({
       return;
     }
     setErrors({});
-    if (meeting && toDhakaInstant(meeting.date, meeting.time).getTime() > now.getTime()) {
+    if (counterPending && pendingRequest) {
+      setRescheduleDate(isoToDhakaDate(pendingRequest.requestedAt));
+      setRescheduleTime(isoToDhakaTime(pendingRequest.requestedAt));
+    } else if (meeting && toDhakaInstant(meeting.date, meeting.time).getTime() > now.getTime()) {
       setRescheduleDate(meeting.date);
       setRescheduleTime(meeting.time);
     } else {
@@ -241,12 +223,29 @@ export function ReviewerActionBar({
         <div className="overflow-hidden rounded-xl border border-line-strong bg-elevated/95 shadow-[0_20px_50px_-28px_rgba(0,0,0,0.9)] backdrop-blur-xl">
           <div aria-hidden className="h-px w-full bg-gradient-to-r from-transparent via-indigo-400/70 to-transparent" />
           <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2 lg:flex-nowrap">
-            <p className="flex min-w-0 items-center gap-2 truncate text-xs font-medium text-zinc-200">
+            <div
+              className="flex min-w-0 items-center gap-2 truncate text-xs font-medium text-zinc-200"
+              role="status"
+              aria-label={`Review status for ${reviewer.name}`}
+            >
               <ShieldCheck className="size-4 shrink-0 text-indigo-300" aria-hidden />
               <span className="truncate">
-                Review <span className="text-zinc-500">· {reviewer.name}</span>
+                {counterPending
+                  ? "Review proposed time"
+                  : meetingCancelled
+                    ? "Meeting cancelled"
+                    : hasApproved
+                      ? meeting
+                        ? "Meeting confirmed"
+                        : "Review approved"
+                      : "Review needed"}
               </span>
-            </p>
+              {meeting && !meetingCancelled && !counterPending ? (
+                <span className="hidden truncate font-mono text-[11px] text-zinc-500 sm:inline">
+                  · {formatDateMedium(meeting.date)} · {formatTime(meeting.time)}
+                </span>
+              ) : null}
+            </div>
 
             <div className="flex flex-wrap items-center gap-1.5 lg:shrink-0 lg:flex-nowrap">
               {meetingCancelled ? (
@@ -326,116 +325,43 @@ export function ReviewerActionBar({
         </div>
       </section>
 
-      {/* Status card directly above the timeline — never sticky */}
-      <section aria-label="Review status" className="space-y-4 rounded-xl border border-line bg-surface p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-none",
-              summary.pill,
-            )}
-          >
-            <SummaryIcon className="size-3.5" aria-hidden />
-            {summary.label}
-          </span>
-          <span className="ml-auto font-mono text-[11px] tabular-nums text-zinc-500">
-            {formatDateMedium(checkIn.date)} · {projectCount} project{projectCount === 1 ? "" : "s"} · Avg{" "}
-            <span className="text-zinc-300">{avg}%</span>
-          </span>
-        </div>
-
-        {meeting ? (
-          <div className="space-y-3 rounded-lg border border-line-2 bg-surface-2 p-3.5 sm:p-4">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <MeetingModeBadge meeting={meeting} cancelled={meetingCancelled} />
-              {isInPerson ? (
-                <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px] text-zinc-200">
-                  <MapPin className="size-3.5 shrink-0 text-indigo-300" aria-hidden />
-                  <span className="break-words font-medium">{meetingLocation || "Location to be confirmed"}</span>
-                </span>
-              ) : meetUrl ? (
-                <a
-                  href={meetUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={cn(
-                    "inline-flex items-center gap-1.5 text-[13px] font-medium text-zinc-200 transition-colors duration-150 hover:text-indigo-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60",
-                    meetingCancelled && "pointer-events-none text-zinc-500",
-                  )}
-                >
-                  <Video className="size-3.5 text-sky-300" aria-hidden />
-                  {providerLabel(meetProvider)}
-                  {!meetingCancelled ? <ExternalLink className="size-3 opacity-70" aria-hidden /> : null}
-                </a>
-              ) : (
-                <span className="text-[13px] text-zinc-500">No meeting link</span>
-              )}
-            </div>
-            <MeetingDateTime date={meeting.date} time={meeting.time} durationMin={meeting.durationMin} />
-          </div>
-        ) : (
-          <p className="rounded-lg border border-line-2 bg-surface-2 px-3.5 py-3 text-xs text-zinc-500">
-            No meeting attached yet — suggesting a new time adds an online slot.
-          </p>
-        )}
-
-        {meetingCancelled ? (
-          <div className="rounded-lg border border-rose-500/25 bg-rose-500/[0.07] px-3.5 py-3 text-xs leading-relaxed text-rose-200">
-            <span className="inline-flex items-center gap-1.5 font-semibold">
-              <CalendarX2 className="size-3.5" aria-hidden />
-              Meeting cancelled
-            </span>
-            <span className="ml-2 text-zinc-300">
-              {pendingRequest?.decisionNote ?? response?.note ?? "This meeting is no longer active."}
-            </span>
-          </div>
-        ) : pendingRequest ? (
+      <div className="space-y-3">
+        {counterPending && pendingRequest ? (
           <div
-            className={cn(
-              "rounded-lg border px-3.5 py-3 text-xs leading-relaxed",
-              counterPending
-                ? "border-sky-500/25 bg-sky-500/[0.07] text-sky-200"
-                : reviewerPending
-                  ? "border-amber-500/25 bg-amber-500/[0.07] text-amber-200"
-                  : "border-rose-500/20 bg-rose-500/[0.06] text-rose-200",
-            )}
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/25 bg-amber-500/[0.07] px-3.5 py-3"
           >
-            <span className="font-semibold">
-              {counterPending
-                ? "Admin proposed a new time"
-                : reviewerPending
-                  ? "Your suggested time is awaiting admin approval"
-                  : "Your suggested time was declined"}
-            </span>
-            <span className="mx-2 font-mono tabular-nums">
-              {formatDateMedium(isoToDhakaDate(pendingRequest.requestedAt))} ·{" "}
-              {formatTime(isoToDhakaTime(pendingRequest.requestedAt))}
-            </span>
-            <span className="text-zinc-300">
-              {counterPending
-                ? "— click Approve new time to confirm."
-                : reviewerPending
-                  ? "— you'll see the admin's decision here."
-                  : `— ${pendingRequest.decisionNote ?? "see the admin's note in Notes & Updates below."}`}
-            </span>
-            {response ? (
-              <p className="mt-1 text-[11px] text-zinc-400">
-                Latest response: <span className="font-medium">{DECISION_META[response.decision].label}</span> ·{" "}
-                {formatRelative(response.respondedAt, now)}
-              </p>
-            ) : null}
+            <p className="flex min-w-0 items-center gap-2 text-xs text-amber-100">
+              <CalendarClock className="size-4 shrink-0 text-amber-300" aria-hidden />
+              <span>
+                Admin proposed{" "}
+                <span className="font-mono font-semibold tabular-nums">
+                  {formatDateMedium(isoToDhakaDate(pendingRequest.requestedAt))} ·{" "}
+                  {formatTime(isoToDhakaTime(pendingRequest.requestedAt))}
+                </span>
+              </span>
+            </p>
+            <div className="flex shrink-0 items-center gap-2">
+              <Button variant="success" size="sm" onClick={handleApprove} disabled={busy}>
+                {submitting === "APPROVED" ? (
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                ) : (
+                  <Check className="size-3.5" aria-hidden />
+                )}
+                Approve
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={toggleReschedulePanel}
+                aria-expanded={panel === "reschedule"}
+                disabled={busy || meetingCancelled}
+              >
+                Counter
+              </Button>
+            </div>
           </div>
-        ) : response ? (
-          <p className="text-xs text-zinc-500">
-            Latest response:{" "}
-            <span className={cn("font-medium", DECISION_META[response.decision].text)}>
-              {DECISION_META[response.decision].label}
-            </span>{" "}
-            · {formatRelative(response.respondedAt, now)}
-          </p>
         ) : null}
-
-        <NoteThread notes={checkIn.notes} now={now} />
 
         {panel === "reschedule" ? (
           <form
@@ -670,7 +596,7 @@ export function ReviewerActionBar({
             </div>
           </form>
         ) : null}
-      </section>
+      </div>
     </div>
   );
 }

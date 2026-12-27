@@ -24,6 +24,7 @@ interface NotificationBellProps {
   now: Date;
   onMarkAllRead: () => void | Promise<void>;
   onMarkOneRead?: (id: string) => void | Promise<void>;
+  onSelectActivity?: (item: ActivityItem) => void;
 }
 
 const KIND_META: Record<ActivityKind, { icon: LucideIcon; wrap: string }> = {
@@ -39,7 +40,13 @@ const KIND_META: Record<ActivityKind, { icon: LucideIcon; wrap: string }> = {
  * Header bell with an activity popover. Shows unread count, lists recent
  * reviewer actions, and marks everything read in one click.
  */
-export function NotificationBell({ activity, now, onMarkAllRead, onMarkOneRead }: NotificationBellProps) {
+export function NotificationBell({
+  activity,
+  now,
+  onMarkAllRead,
+  onMarkOneRead,
+  onSelectActivity,
+}: NotificationBellProps) {
   const [open, setOpen] = useState(false);
   const [marking, setMarking] = useState(false);
   const [markingId, setMarkingId] = useState<string | null>(null);
@@ -92,6 +99,12 @@ export function NotificationBell({ activity, now, onMarkAllRead, onMarkOneRead }
     } finally {
       setMarkingId(null);
     }
+  }
+
+  async function handleSelectActivity(item: ActivityItem) {
+    if (!item.read) await onMarkOneRead?.(item.id);
+    setOpen(false);
+    onSelectActivity?.(item);
   }
 
   const relativeNow = ticker.getTime() > now.getTime() ? ticker : now;
@@ -186,50 +199,60 @@ export function NotificationBell({ activity, now, onMarkAllRead, onMarkOneRead }
                       !item.read && "bg-indigo-500/[0.045]",
                     )}
                   >
-                    <span
-                      className={cn(
-                        "mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border",
-                        meta.wrap,
-                      )}
+                    <button
+                      type="button"
+                      onClick={() => void handleSelectActivity(item)}
+                      className="flex min-w-0 flex-1 items-start gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60"
+                      aria-label={`Open activity: ${item.title}`}
                     >
-                      <Icon className="size-3.5" aria-hidden />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="flex items-start gap-2 text-xs font-medium leading-5 text-zinc-100">
-                        <span className="min-w-0 flex-1">{item.title}</span>
-                        {!item.read ? (
-                          onMarkOneRead ? (
-                            <button
-                              type="button"
-                              onClick={() => void handleMarkOneRead(item.id)}
-                              disabled={markingId === item.id || marking}
-                              aria-label={`Mark "${item.title}" as read`}
-                              title="Mark as read"
-                              className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded text-indigo-300 transition-colors duration-150 hover:bg-indigo-500/15 hover:text-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60 disabled:opacity-40"
-                            >
-                              {markingId === item.id ? (
-                                <Loader2 className="size-3 animate-spin" aria-hidden />
-                              ) : (
-                                <Check className="size-3" aria-hidden />
-                              )}
-                            </button>
-                          ) : (
-                            <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-indigo-400" aria-label="Unread" />
-                          )
-                        ) : null}
-                      </p>
-                      {item.detail ? (
-                        <p className="mt-0.5 break-words text-[11px] leading-relaxed text-zinc-400">
-                          {item.detail}
-                        </p>
-                      ) : null}
-                      <p
-                        className="mt-1 font-mono text-[10px] tabular-nums text-zinc-600"
-                        title={formatTimestamp(item.at)}
+                      <span
+                        className={cn(
+                          "mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border",
+                          meta.wrap,
+                        )}
                       >
-                        {formatRelative(item.at, relativeNow)}
-                      </p>
-                    </div>
+                        <Icon className="size-3.5" aria-hidden />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-start gap-2 text-xs font-medium leading-5 text-zinc-100">
+                          <span className="min-w-0 flex-1">{item.title}</span>
+                        </span>
+                        {item.detail ? (
+                          <span className="mt-0.5 block break-words text-[11px] leading-relaxed text-zinc-400">
+                            {item.detail}
+                          </span>
+                        ) : null}
+                        <span
+                          className="mt-1 block font-mono text-[10px] tabular-nums text-zinc-600"
+                          title={formatTimestamp(item.at)}
+                        >
+                          {formatRelative(item.at, relativeNow)}
+                        </span>
+                      </span>
+                    </button>
+                    {!item.read ? (
+                      onMarkOneRead ? (
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void handleMarkOneRead(item.id);
+                          }}
+                          disabled={markingId === item.id || marking}
+                          aria-label={`Mark "${item.title}" as read`}
+                          title="Mark as read"
+                          className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded text-indigo-300 transition-colors duration-150 hover:bg-indigo-500/15 hover:text-indigo-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60 disabled:opacity-40"
+                        >
+                          {markingId === item.id ? (
+                            <Loader2 className="size-3 animate-spin" aria-hidden />
+                          ) : (
+                            <Check className="size-3" aria-hidden />
+                          )}
+                        </button>
+                      ) : (
+                        <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-indigo-400" aria-label="Unread" />
+                      )
+                    ) : null}
                   </li>
                 );
               })}

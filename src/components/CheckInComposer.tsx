@@ -62,7 +62,7 @@ export function CheckInComposer({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-indigo-500/25 bg-indigo-500/10 text-indigo-300">
-              <SquarePen className="size-[18px]" aria-hidden />
+              <SquarePen className="size-4.5" aria-hidden />
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
@@ -397,7 +397,7 @@ function ComposerForm({
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line-2 px-4 py-4 sm:px-5">
         <div className="flex min-w-0 items-start gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-indigo-500/25 bg-indigo-500/10 text-indigo-300">
-            <CalendarClock className="size-[18px]" aria-hidden />
+            <CalendarClock className="size-4.5" aria-hidden />
           </span>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -421,7 +421,8 @@ function ComposerForm({
           type="button"
           onClick={onClose}
           aria-label="Collapse composer"
-          className="inline-flex size-8 items-center justify-center rounded-lg text-zinc-500 transition-colors duration-150 hover:bg-white/[0.05] hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60"
+          className="inline-flex size-8 items-center justify-center rounded-lg text-zinc-500 transition-colors duration-150 hover:bg-
+          white/[0.05] hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60"
         >
           <X className="size-4" aria-hidden />
         </button>
@@ -448,7 +449,7 @@ function ComposerForm({
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex h-5 min-w-[26px] items-center justify-center rounded-md border border-line bg-canvas/60 px-1 font-mono text-[10px] font-medium tabular-nums text-zinc-500">
+                    <span className="inline-flex h-5 min-w-6.5 items-center justify-center rounded-md border border-line bg-canvas/60 px-1 font-mono text-[10px] font-medium tabular-nums text-zinc-500">
                       {String(index + 1).padStart(2, "0")}
                     </span>
                     <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-zinc-500">
@@ -725,7 +726,7 @@ function ComposerForm({
             type="button"
             onClick={addEntry}
             disabled={entries.length >= MAX_ENTRIES}
-            className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong text-sm font-medium text-zinc-400 transition-colors duration-150 hover:border-indigo-500/50 hover:bg-indigo-500/[0.05] hover:text-indigo-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60 disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-line-strong text-sm font-medium text-zinc-400 transition-colors duration-150 hover:border-indigo-500/50 hover:bg-indigo-500/5 hover:text-indigo-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Plus className="size-4" aria-hidden />
             Add Project Row
@@ -765,7 +766,7 @@ function ComposerForm({
                 <span
                   className={cn(
                     "inline-block size-3.5 rounded-full bg-white shadow transition-transform duration-150",
-                    meeting.enabled ? "translate-x-[18px]" : "translate-x-[2px]",
+                    meeting.enabled ? "translate-x-4.5" : "translate-x-0.5",
                   )}
                 />
               </span>
@@ -803,7 +804,7 @@ function ComposerForm({
                           "inline-flex min-h-8 items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium leading-tight transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60",
                           selected
                             ? "border-indigo-500/30 bg-indigo-500/15 text-indigo-100"
-                            : "border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200",
+                            : "border-transparent text-zinc-400 hover:bg-white/4 hover:text-zinc-200",
                         )}
                       >
                         <Icon
@@ -984,7 +985,7 @@ function ComposerForm({
           <Button type="button" variant="ghost" size="md" onClick={onClose} disabled={submitting}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" size="md" disabled={submitting} className="min-w-[140px]">
+          <Button type="submit" variant="primary" size="md" disabled={submitting} className="min-w-35">
             {submitting ? (
               <Loader2 className="size-3.5 animate-spin" aria-hidden />
             ) : (

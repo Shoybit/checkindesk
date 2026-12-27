@@ -1,26 +1,75 @@
 "use client";
 
-import { CalendarClock, CalendarRange, Clock3, ExternalLink, MapPin, Video } from "lucide-react";
+import { useState } from "react";
+import { CalendarClock, CalendarPlus, CalendarRange, Clock3, ExternalLink, MapPin, Video } from "lucide-react";
 import { formatDateLong, formatEndTime, formatRelative, formatTime, formatTimestamp } from "@/lib/date";
-import { collectMeetingLog, meetingTypeOf } from "@/lib/meetings";
+import { downloadMeetingIcs } from "@/lib/ics";
+import { collectMeetingLog, meetingEnd, meetingTypeOf } from "@/lib/meetings";
+import type { MeetingLogEntry } from "@/lib/meetings";
 import { meetingLogPill, meetingStatusLabel, statusSummary } from "@/lib/status";
-import type { CheckIn } from "@/lib/types";
+import type { CheckIn, ViewMode } from "@/lib/types";
 import { cn, normalizeUrl, providerFromUrl, providerShortLabel } from "@/lib/utils";
 import { AdminReschedulePanel } from "./AdminReschedulePanel";
 import { MeetingModeBadge } from "./MeetingModeBadge";
 import { NoteThread } from "./NoteThread";
+import { buttonClass } from "./ui/Button";
 import { EmptyState } from "./ui/EmptyState";
+import { useToast } from "./ui/Toast";
+
+type MeetingSection = "upcoming" | "requests" | "past";
 
 interface MeetingsLogProps {
   checkIns: CheckIn[];
   now: Date;
+  adminName?: string;
   onCheckInUpdated?: (checkIn: CheckIn) => void;
+  activityHighlightId?: string | null;
+  mode?: ViewMode;
 }
 
 /** Complete meeting history: active slots, prior dates from history[], and pending requests. */
-export function MeetingsLog({ checkIns, now, onCheckInUpdated }: MeetingsLogProps) {
+export function MeetingsLog({
+  checkIns,
+  now,
+  adminName,
+  onCheckInUpdated,
+  activityHighlightId,
+  mode = "owner",
+}: MeetingsLogProps) {
+  const [activeSection, setActiveSection] = useState<MeetingSection>("upcoming");
+  const toast = useToast();
   const entries = collectMeetingLog(checkIns);
   const checkInById = new Map(checkIns.map((checkIn) => [checkIn.id, checkIn]));
+  const pendingInitialRequestIds = new Set(
+    checkIns
+      .filter(
+        (checkIn) =>
+          checkIn.meeting?.status === "PENDING" &&
+          (checkIn.meeting.rescheduleRequest?.status === "PENDING_ADMIN_APPROVAL" ||
+            checkIn.meeting.rescheduleRequest?.status === "PENDING_REVIEWER_APPROVAL"),
+      )
+      .map((checkIn) => checkIn.id),
+  );
+  const upcomingEntries = entries.filter(
+    (entry) =>
+      !entry.isRequest &&
+      !entry.isHistory &&
+      entry.status !== "CANCELLED" &&
+      !pendingInitialRequestIds.has(entry.checkInId) &&
+      meetingEnd(entry).getTime() > now.getTime(),
+  );
+  const requestEntries = entries.filter((entry) => entry.isRequest);
+  const pastEntries = entries.filter(
+    (entry) =>
+      !entry.isRequest &&
+      (entry.isHistory || entry.status === "CANCELLED" || meetingEnd(entry).getTime() <= now.getTime()),
+  );
+  const sections: Record<MeetingSection, MeetingLogEntry[]> = {
+    upcoming: upcomingEntries,
+    requests: requestEntries,
+    past: pastEntries,
+  };
+  const sectionEntries = mode === "reviewer" ? sections[activeSection] : entries;
 
   return (
     <section id="timeline" aria-labelledby="meetings-log-heading" className="scroll-mt-36 space-y-3.5">
@@ -40,28 +89,84 @@ export function MeetingsLog({ checkIns, now, onCheckInUpdated }: MeetingsLogProp
         <span className="text-[11px] text-zinc-600">Newest first · Asia/Dhaka</span>
       </div>
 
-      {entries.length === 0 ? (
-        <EmptyState
-          icon={CalendarRange}
-          title="No meetings logged yet"
-          hint="Attach a next meeting to a check-in to start building the meeting history here."
-        />
-      ) : (
-        <div className="space-y-3">
-          {entries.map((entry) => {
+      {mode === "reviewer" ? (
+        <div
+          role="tablist"
+          aria-label="Meeting sections"
+          className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-xl border border-line bg-surface p-1"
+        >
+          {[
+            { id: "upcoming" as const, label: "Upcoming" },
+            { id: "requests" as const, label: "Requests" },
+            { id: "past" as const, label: "Past / Cancelled" },
+          ].map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`meeting-tab-${id}`}
+              aria-selected={activeSection === id}
+              aria-controls="meeting-tabpanel"
+              onClick={() => setActiveSection(id)}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60",
+                activeSection === id
+                  ? "bg-indigo-500/15 text-indigo-100"
+                  : "text-zinc-500 hover:bg-white/4 hover:text-zinc-200",
+              )}
+            >
+              {label}
+              <span className="font-mono text-[10px] tabular-nums text-zinc-500">{sections[id].length}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      <div
+        id={mode === "reviewer" ? "meeting-tabpanel" : undefined}
+        role={mode === "reviewer" ? "tabpanel" : undefined}
+        aria-labelledby={mode === "reviewer" ? `meeting-tab-${activeSection}` : undefined}
+      >
+        {sectionEntries.length === 0 ? (
+          <EmptyState
+            icon={CalendarRange}
+            title={
+              mode !== "reviewer"
+                ? "No meetings logged yet"
+                : activeSection === "upcoming"
+                  ? "No upcoming meetings"
+                  : activeSection === "requests"
+                    ? "No pending meeting requests"
+                    : "No past or cancelled meetings"
+            }
+            hint={
+              mode !== "reviewer"
+                ? "Attach a next meeting to a check-in to start building the meeting history here."
+                : activeSection === "upcoming"
+                  ? "Confirmed meetings will appear here with a join link and calendar export."
+                  : activeSection === "requests"
+                    ? "Reviewer meeting and reschedule requests awaiting a decision will appear here."
+                    : "Older and cancelled meeting slots will appear here."
+            }
+          />
+        ) : (
+          <div className="space-y-3">
+            {sectionEntries.map((entry) => {
             const statusLabel = meetingStatusLabel(entry, now);
             const statusPill = meetingLogPill(entry, now);
             const isInPerson = meetingTypeOf(entry) === "IN_PERSON";
             const url = !isInPerson ? normalizeUrl(entry.url) : undefined;
             const provider = providerFromUrl(url);
-            const isMuted = entry.isHistory;
+            const isMuted = entry.isHistory || entry.status === "CANCELLED";
             const sourceCheckIn = checkInById.get(entry.checkInId);
-            const summary = sourceCheckIn ? statusSummary(sourceCheckIn, "owner", now) : null;
+            const activeMeeting = sourceCheckIn?.meeting;
+            const summary = sourceCheckIn ? statusSummary(sourceCheckIn, mode, now) : null;
             const requestedLabel = `${formatDateLong(entry.date)} at ${formatTime(entry.time)} (Asia/Dhaka)`;
 
             return (
               <article
                 key={entry.id}
+                data-checkin-id={entry.checkInId}
                 className={cn(
                   "rounded-xl border p-4 transition-colors duration-150 sm:p-5",
                   isMuted
@@ -69,6 +174,7 @@ export function MeetingsLog({ checkIns, now, onCheckInUpdated }: MeetingsLogProp
                     : entry.isRequest
                       ? "border-indigo-500/30 bg-surface"
                       : "border-line bg-surface hover:border-line-strong",
+                  activityHighlightId === entry.checkInId && "ring-2 ring-indigo-400/70 ring-offset-2 ring-offset-canvas",
                 )}
               >
                 <div className="flex flex-wrap items-center gap-2.5 border-b border-line-2 pb-3">
@@ -104,6 +210,14 @@ export function MeetingsLog({ checkIns, now, onCheckInUpdated }: MeetingsLogProp
                         ·
                       </span>
                       <span>Asia/Dhaka</span>
+                      {entry.projectName ? (
+                        <>
+                          <span className="text-zinc-700" aria-hidden>
+                            ·
+                          </span>
+                          <span className="text-indigo-200/80">{entry.projectName}</span>
+                        </>
+                      ) : null}
                       {entry.by ? (
                         <>
                           <span className="text-zinc-700" aria-hidden>
@@ -147,15 +261,44 @@ export function MeetingsLog({ checkIns, now, onCheckInUpdated }: MeetingsLogProp
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/15 px-3 text-xs font-medium text-indigo-200 transition-colors duration-150 hover:bg-indigo-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60"
                     >
                       <Video className="size-3.5" aria-hidden />
-                      {providerShortLabel(provider)}
+                      {mode === "reviewer" ? "Join Meeting" : providerShortLabel(provider)}
                       <ExternalLink className="size-3 opacity-70" aria-hidden />
                     </a>
                   ) : (
-                    <span className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-dashed border-line-strong px-3 text-xs text-zinc-500">
-                      <Video className="size-3.5" aria-hidden />
-                      Online · No meeting link
-                    </span>
+                    mode === "reviewer" ? (
+                      <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500">
+                        <Video className="size-3.5" aria-hidden />
+                        Link pending from Admin
+                      </span>
+                    ) : (
+                      <span className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-dashed border-line-strong px-3 text-xs text-zinc-500">
+                        <Video className="size-3.5" aria-hidden />
+                        Online · No meeting link
+                      </span>
+                    )
                   )}
+                  {mode === "reviewer" &&
+                  activeSection === "upcoming" &&
+                  !entry.isRequest &&
+                  sourceCheckIn &&
+                  activeMeeting ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        downloadMeetingIcs(sourceCheckIn, activeMeeting, now);
+                        toast({
+                          variant: "success",
+                          title: "Calendar invite downloaded",
+                          description: `${formatDateLong(entry.date)} · ${formatTime(entry.time)} — open the .ics file to add it to your calendar.`,
+                        });
+                      }}
+                      aria-label={`Add ${formatDateLong(entry.date)} meeting to calendar`}
+                      className={buttonClass({ variant: "secondary", size: "sm", className: "h-8 px-2.5" })}
+                    >
+                      <CalendarPlus className="size-3.5" aria-hidden />
+                      .ics
+                    </button>
+                  ) : null}
                   {entry.isRequest ? (
                     <span className="ml-auto inline-flex items-center gap-1.5 font-mono text-[10px] tabular-nums text-zinc-500">
                       <CalendarClock className="size-3" aria-hidden />
@@ -202,13 +345,14 @@ export function MeetingsLog({ checkIns, now, onCheckInUpdated }: MeetingsLogProp
                 ) : null}
 
                 {!entry.isHistory && !entry.isRequest && Boolean(entry.notes?.length) ? (
-                  <NoteThread notes={entry.notes} now={now} className="mt-3" />
+                  <NoteThread notes={entry.notes} now={now} adminName={adminName} className="mt-3" />
                 ) : null}
               </article>
             );
           })}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </section>
   );
 }
