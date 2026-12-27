@@ -1,5 +1,5 @@
 import { addDays, defaultMeetingSlot, formatDateMedium, toDhakaInstant, todayDhaka } from "./date";
-import type { ActivityItem, CheckIn, CheckInEntry, NoteItem, Subscriber } from "./types";
+import type { ActivityItem, CheckIn, CheckInEntry, FocusTodo, NoteItem, Subscriber } from "./types";
 
 export interface Database {
   /** Dhaka date the demo workspace was last seeded/rolled for. */
@@ -7,6 +7,9 @@ export interface Database {
   checkIns: CheckIn[];
   subscribers: Subscriber[];
   activity: ActivityItem[];
+  todos: FocusTodo[];
+  lastReviewedAt?: string;
+  lastReviewedBy?: string;
   /** scrypt password hash saved via Admin Settings; overrides ADMIN_PASSWORD in .env. */
   adminPasswordHash?: string;
   /** ISO timestamp of the last password change; also versions admin sessions. */
@@ -322,5 +325,6 @@ export function createSeedDatabase(now: Date): Database {
     checkIns: [todayCheckIn, yesterdayCheckIn, twoDaysAgoCheckIn, threeDaysAgoCheckIn, sixDaysAgoCheckIn],
     subscribers,
     activity,
+    todos: [],
   };
 }
