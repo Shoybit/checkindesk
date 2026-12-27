@@ -1,0 +1,19 @@
+[33mf1764c5[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m chore: finalize remaining project files
+[33md0c22dc[m feat(app): wire owner dashboard and remaining components
+[33m2753037[m feat(reviewer): add reviewer action bar and sync route
+[33md362c4c[m feat(subs): add subscribers drawer
+[33mcb0e443[m feat(calendar): add mini calendar and next meeting card
+[33m65bcd47[m feat(composer): add check-in composer with online and in-person modes
+[33m7fa4345[m feat(ui): add meeting mode badges and note thread
+[33m84be380[m feat(ui): add base layout, styles, and UI primitives
+[33m7215ff4[m feat(api): add subs, sync respond, and activity routes
+[33m6793a26[m feat(api): add check-in CRUD endpoints
+[33mf40a9f5[m feat(auth): add admin auth helpers and login page
+[33mc41c708[m feat(data): add store persistence and seed records
+[33mc805efa[m feat(ics): add RFC 5545 calendar invite generator
+[33m3af9513[m feat(lib): add validation, meeting slots, and status helpers
+[33md7f2146[m feat(lib): add date, client, and utility helpers
+[33mc84d023[m feat(types): define CheckInDesk domain types
+[33mfc77ddd[m docs: add env example and readme
+[33m8689a25[m chore: add next, lint, and styling configs
+[33m859307b[m chore: add gitignore and project metadata

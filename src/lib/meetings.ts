@@ -147,6 +147,8 @@ export interface MeetingLogEntry {
   id: string;
   checkInId: string;
   agenda: string;
+  entryId?: string;
+  projectName?: string;
   /** Dhaka calendar date YYYY-MM-DD. */
   date: string;
   /** Dhaka 24h time HH:mm. */
@@ -179,6 +181,8 @@ export function collectMeetingLog(checkIns: CheckIn[]): MeetingLogEntry[] {
     const shared = {
       checkInId: checkIn.id,
       agenda: meeting.agenda,
+      ...(meeting.entryId ? { entryId: meeting.entryId } : {}),
+      ...(meeting.projectName ? { projectName: meeting.projectName } : {}),
       durationMin: meeting.durationMin,
       meetingType: meetingTypeOf(meeting),
       ...(meetingTypeOf(meeting) === "ONLINE" && meeting.url ? { url: meeting.url } : {}),
@@ -214,6 +218,9 @@ export function collectMeetingLog(checkIns: CheckIn[]): MeetingLogEntry[] {
 
     const request = meeting.rescheduleRequest;
     if (request && (request.status === "PENDING_ADMIN_APPROVAL" || request.status === "PENDING_REVIEWER_APPROVAL")) {
+      const requestMeetingType = request.meetingType ?? shared.meetingType;
+      const requestLocation =
+        requestMeetingType === "IN_PERSON" ? request.location ?? meeting.location : undefined;
       log.push({
         ...shared,
         id: `request-${checkIn.id}`,
@@ -221,6 +228,12 @@ export function collectMeetingLog(checkIns: CheckIn[]): MeetingLogEntry[] {
         time: isoToDhakaTime(request.requestedAt),
         status: request.status,
         note: request.note,
+        meetingType: requestMeetingType,
+        ...(requestLocation ? { location: requestLocation } : {}),
+        ...((request.entryId ?? meeting.entryId) ? { entryId: request.entryId ?? meeting.entryId } : {}),
+        ...((request.projectName ?? meeting.projectName)
+          ? { projectName: request.projectName ?? meeting.projectName }
+          : {}),
         by: request.requestedBy,
         timestamp: request.createdAt,
         isHistory: false,

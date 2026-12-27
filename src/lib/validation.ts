@@ -1,9 +1,12 @@
 import { isTimeStr, normalizeDateKey } from "./date";
 import { ENTRY_STATUS_ORDER } from "./status";
+import { ENTRY_REACTION_OPTIONS } from "./types";
 import type {
   AdminRescheduleRequest,
   CheckInEntryInput,
   EntryStatus,
+  FocusCategory,
+  EntryReactionKey,
   MeetingInput,
   MeetingType,
   ReviewDecision,
@@ -30,6 +33,40 @@ function optionalText(value: unknown): string | undefined {
 }
 
 export const MAX_ENTRIES = 8;
+const FOCUS_CATEGORIES: FocusCategory[] = ["RESEARCH", "DOCS", "LEARNING", "CODING", "REVIEW"];
+
+export function parseFocusTodoRequest(input: unknown): ParseResult<{ text: string; category: FocusCategory }> {
+  if (!isRecord(input)) return { ok: false, error: "Invalid request body." };
+  const text = cleanText(input.text, 200);
+  if (!text) return { ok: false, error: "Enter a focus task." };
+  const category = input.category as FocusCategory;
+  if (!FOCUS_CATEGORIES.includes(category)) return { ok: false, error: "Pick a valid focus category." };
+  return { ok: true, value: { text, category } };
+}
+
+export function parseOwnerNoteRequest(
+  input: unknown,
+): ParseResult<{ text: string; entryId?: string; projectName?: string }> {
+  if (!isRecord(input)) return { ok: false, error: "Invalid request body." };
+  const text = cleanText(input.text, 300);
+  if (!text) return { ok: false, error: "Write a reply before sending." };
+  const entryId = optionalText(input.entryId)?.slice(0, 120);
+  const projectName = optionalText(input.projectName)?.slice(0, 80);
+  return { ok: true, value: { text, ...(entryId ? { entryId } : {}), ...(projectName ? { projectName } : {}) } };
+}
+
+export function parseEntryReactionRequest(
+  input: unknown,
+): ParseResult<{ checkInId: string; entryId: string; key: EntryReactionKey; label: string }> {
+  if (!isRecord(input)) return { ok: false, error: "Invalid request body." };
+  const checkInId = typeof input.checkInId === "string" ? input.checkInId.trim() : "";
+  const entryId = typeof input.entryId === "string" ? input.entryId.trim() : "";
+  const key = typeof input.key === "string" ? input.key : "";
+  if (!checkInId || !entryId) return { ok: false, error: "Missing check-in or project reference." };
+  const option = ENTRY_REACTION_OPTIONS.find((item) => item.key === key);
+  if (!option) return { ok: false, error: "Pick a valid project reaction." };
+  return { ok: true, value: { checkInId, entryId, key: option.key, label: option.label } };
+}
 
 export function parseSaveCheckInRequest(input: unknown): ParseResult<SaveCheckInRequest> {
   if (!isRecord(input)) return { ok: false, error: "Invalid request body." };
@@ -157,6 +194,12 @@ export function parseReviewRespondRequest(input: unknown): ParseResult<ReviewRes
   }
 
   const note = optionalText(input.note)?.slice(0, 300);
+  const entryId = optionalText(input.entryId)?.slice(0, 120);
+  const projectName = optionalText(input.projectName)?.slice(0, 80);
+  const projectContext = {
+    ...(entryId ? { entryId } : {}),
+    ...(projectName ? { projectName } : {}),
+  };
 
   if (decision === "NOTE" && !note) {
     return { ok: false, error: "Write a short note before sending." };
@@ -168,13 +211,34 @@ export function parseReviewRespondRequest(input: unknown): ParseResult<ReviewRes
     if (!normalizeDateKey(suggestedDate) || !isTimeStr(suggestedTime)) {
       return { ok: false, error: "Pick a valid date and time for the new slot." };
     }
+    const rawMeetingType = input.meetingType;
+    let meetingType: MeetingType | undefined;
+    if (rawMeetingType !== undefined && rawMeetingType !== null && rawMeetingType !== "") {
+      if (rawMeetingType !== "ONLINE" && rawMeetingType !== "IN_PERSON") {
+        return { ok: false, error: "Pick a valid meeting type." };
+      }
+      meetingType = rawMeetingType;
+    }
+    const location = optionalText(input.location)?.slice(0, 160);
+    if (meetingType === "IN_PERSON" && !location) {
+      return { ok: false, error: "Add where the in-person meeting is taking place." };
+    }
     return {
       ok: true,
-      value: { checkInId, decision, suggestedDate, suggestedTime, ...(note ? { note } : {}) },
+      value: {
+        checkInId,
+        decision,
+        suggestedDate,
+        suggestedTime,
+        ...(note ? { note } : {}),
+        ...projectContext,
+        ...(meetingType ? { meetingType } : {}),
+        ...(meetingType === "IN_PERSON" && location ? { location } : {}),
+      },
     };
   }
 
-  return { ok: true, value: { checkInId, decision, ...(note ? { note } : {}) } };
+  return { ok: true, value: { checkInId, decision, ...(note ? { note } : {}), ...projectContext } };
 }
 
 export function parseAdminRescheduleRequest(input: unknown): ParseResult<AdminRescheduleRequest> {
