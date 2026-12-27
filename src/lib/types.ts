@@ -16,11 +16,29 @@ export type ViewMode = "owner" | "reviewer";
 
 export type NoteAuthorRole = "ADMIN" | "REVIEWER";
 
+export const ENTRY_REACTION_OPTIONS = [
+  { key: "looks_good", label: "Looks good" },
+  { key: "need_discussion", label: "Need discussion" },
+  { key: "great_progress", label: "Great progress" },
+] as const;
+
+export type EntryReactionKey = (typeof ENTRY_REACTION_OPTIONS)[number]["key"];
+
+export interface EntryReaction {
+  key: EntryReactionKey;
+  label: string;
+  by: string;
+  at: string;
+}
+
 export interface NoteItem {
   id: string;
   author: string;
   role: NoteAuthorRole;
   text: string;
+  entryId?: string;
+  projectName?: string;
+  resolved?: boolean;
   /** ISO timestamp. */
   at: string;
 }
@@ -43,6 +61,10 @@ export interface RescheduleRequest {
   requestedAt: string;
   requestedBy: string;
   note?: string;
+  entryId?: string;
+  projectName?: string;
+  meetingType?: MeetingType;
+  location?: string;
   status: "PENDING_ADMIN_APPROVAL" | "PENDING_REVIEWER_APPROVAL" | "APPROVED" | "REJECTED";
   /** ISO timestamp when the request was created. */
   createdAt: string;
@@ -66,6 +88,8 @@ export interface Meeting {
   url?: string;
   /** Place / venue for IN_PERSON meetings, e.g. "Meeting room 3B · 4th floor". */
   location?: string;
+  entryId?: string;
+  projectName?: string;
   status: MeetingStatus;
   /** ISO instant of the single active confirmed slot (Asia/Dhaka), synced with date + time. */
   proposedAt?: string;
@@ -92,6 +116,7 @@ export interface CheckInEntry {
   idea?: string;
   /** Optional contextual note for this project. */
   note?: string;
+  reactions?: EntryReaction[];
 }
 
 export interface ReviewerResponse {
@@ -130,6 +155,16 @@ export interface Subscriber {
   revokedAt?: string | null;
 }
 
+export type FocusCategory = "RESEARCH" | "DOCS" | "LEARNING" | "CODING" | "REVIEW";
+
+export interface FocusTodo {
+  id: string;
+  text: string;
+  category: FocusCategory;
+  done: boolean;
+  createdAt: string;
+}
+
 export type ActivityKind = "approved" | "rescheduled" | "note" | "cancelled" | "checkin" | "subscriber";
 
 export interface ActivityItem {
@@ -137,6 +172,7 @@ export interface ActivityItem {
   kind: ActivityKind;
   title: string;
   detail?: string;
+  checkInId?: string;
   /** ISO timestamp. */
   at: string;
   read: boolean;
@@ -146,6 +182,10 @@ export interface WorkspaceState {
   checkIns: CheckIn[];
   subscribers: Subscriber[];
   activity: ActivityItem[];
+  todos: FocusTodo[];
+  adminName: string;
+  lastReviewedAt?: string;
+  lastReviewedBy?: string;
   /** Today's date in Asia/Dhaka (YYYY-MM-DD) at the time of the response. */
   today: string;
   /** Server "now" as an ISO timestamp. */
@@ -158,6 +198,8 @@ export interface WorkspaceState {
 
 export interface ReviewerWorkspaceState {
   checkIns: CheckIn[];
+  todos: FocusTodo[];
+  adminName: string;
   reviewer: Pick<Subscriber, "id" | "name" | "role">;
   today: string;
   serverNow: string;
@@ -204,6 +246,10 @@ export interface ReviewRespondRequest {
   note?: string;
   suggestedDate?: string;
   suggestedTime?: string;
+  entryId?: string;
+  projectName?: string;
+  meetingType?: MeetingType;
+  location?: string;
 }
 
 export interface AdminRescheduleRequest {

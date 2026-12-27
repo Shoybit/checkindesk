@@ -17,14 +17,17 @@ import {
   todayDhaka,
 } from "./date";
 import { createSeedDatabase, type Database } from "./seed";
+import { ENTRY_REACTION_OPTIONS } from "./types";
 import type {
   ActivityItem,
   AdminRescheduleRequest,
   AdminRescheduleResponse,
   CheckIn,
   CheckInEntry,
+  EntryReaction,
   EntryPatchRequest,
   EntryPatchResponse,
+  FocusTodo,
   Meeting,
   MeetingHistoryEntry,
   NoteAuthorRole,
@@ -46,8 +49,14 @@ const DATA_DIR = process.env.VERCEL
   : path.join(process.cwd(), "data");
 const DB_PATH = path.join(DATA_DIR, "db.json");
 const TMP_PATH = path.join(DATA_DIR, "db.json.tmp");
+const ADMIN_NAME = (process.env.ADMIN_NAME || "Shoyaib").trim() || "Shoyaib";
 const MAX_ACTIVITY = 30;
 const MAX_NOTES = 100;
+const LEGACY_REACTION_KEYS = new Map<string, EntryReaction["key"]>([
+  ["\uD83D\uDC4D", "looks_good"],
+  ["\uD83D\uDC40", "need_discussion"],
+  ["\uD83D\uDD25", "great_progress"],
+]);
 
 export class StoreError extends Error {
   status: number;
@@ -84,8 +93,22 @@ function isDatabase(value: unknown): value is Database {
   );
 }
 
-function makeNote(author: string, role: NoteAuthorRole, text: string, at: string): NoteItem {
-  return { id: `note_${randomBytes(6).toString("hex")}`, author, role, text, at };
+function makeNote(
+  author: string,
+  role: NoteAuthorRole,
+  text: string,
+  at: string,
+  project?: Pick<NoteItem, "entryId" | "projectName">,
+): NoteItem {
+  return {
+    id: `note_${randomBytes(6).toString("hex")}`,
+    author,
+    role,
+    text,
+    ...(project?.entryId ? { entryId: project.entryId } : {}),
+    ...(project?.projectName ? { projectName: project.projectName } : {}),
+    at,
+  };
 }
 
 function appendNotes(existing: NoteItem[] | undefined, ...items: NoteItem[]): NoteItem[] {
@@ -120,6 +143,27 @@ function migrateDatabase(db: Database): boolean {
   let changed = false;
   db.checkIns = db.checkIns.map((checkIn) => {
     let next = checkIn;
+    let entriesChanged = false;
+    const entries = next.entries.map((entry) => {
+      if (!entry.reactions?.length) return entry;
+      let entryChanged = false;
+      const reactions = entry.reactions.flatMap((reaction) => {
+        if (ENTRY_REACTION_OPTIONS.some((option) => option.key === reaction.key)) return [reaction];
+        const oldEmoji = "emoji" in reaction && typeof reaction.emoji === "string" ? reaction.emoji : "";
+        const key = LEGACY_REACTION_KEYS.get(oldEmoji);
+        const option = ENTRY_REACTION_OPTIONS.find((item) => item.key === key);
+        entryChanged = true;
+        return option
+          ? [{ key: option.key, label: option.label, by: reaction.by, at: reaction.at }]
+          : [];
+      });
+      if (entryChanged) entriesChanged = true;
+      return entryChanged ? { ...entry, reactions } : entry;
+    });
+    if (entriesChanged) {
+      next = { ...next, entries };
+      changed = true;
+    }
     const meeting = next.meeting;
     if (meeting && meeting.meetingType !== "ONLINE" && meeting.meetingType !== "IN_PERSON") {
       next = { ...next, meeting: { ...meeting, meetingType: "ONLINE" } };
@@ -212,6 +256,10 @@ function rollDatabase(db: Database, today: string): boolean {
     date: addDays(checkIn.date, delta),
     createdAt: shiftIso(checkIn.createdAt, delta),
     updatedAt: shiftIso(checkIn.updatedAt, delta),
+    entries: checkIn.entries.map((entry) => ({
+      ...entry,
+      reactions: entry.reactions?.map((reaction) => ({ ...reaction, at: shiftIso(reaction.at, delta) })),
+    })),
     notes: checkIn.notes?.map((item) => ({ ...item, at: shiftIso(item.at, delta) })),
     meeting: checkIn.meeting
       ? {
@@ -253,6 +301,8 @@ function rollDatabase(db: Database, today: string): boolean {
     revokedAt: subscriber.revokedAt ? shiftIso(subscriber.revokedAt, delta) : subscriber.revokedAt,
   }));
   db.activity = db.activity.map((item) => ({ ...item, at: shiftIso(item.at, delta) }));
+  db.todos = db.todos.map((todo) => ({ ...todo, createdAt: shiftIso(todo.createdAt, delta) }));
+  if (db.lastReviewedAt) db.lastReviewedAt = shiftIso(db.lastReviewedAt, delta);
   return true;
 }
 
@@ -279,9 +329,12 @@ async function loadDatabase(): Promise<Database> {
     return seeded;
   }
 
+  const needsTodosMigration = !Array.isArray(db.todos);
+  db.todos = db.todos ?? [];
+  if (!Array.isArray(db.todos)) db.todos = [];
   const migrated = migrateDatabase(db);
   const rolled = rollDatabase(db, todayDhaka(now));
-  if (migrated || rolled) {
+  if (needsTodosMigration || migrated || rolled) {
     await persist(db);
   }
   return db;
@@ -376,11 +429,55 @@ export async function getWorkspaceState(): Promise<WorkspaceState> {
       checkIns: sortCheckIns(db.checkIns),
       subscribers: sortSubscribers(db.subscribers),
       activity: db.activity,
+      todos: db.todos,
+      adminName: ADMIN_NAME,
+      lastReviewedAt: db.lastReviewedAt,
+      lastReviewedBy: db.lastReviewedBy,
       today: todayDhaka(now),
       serverNow: now.toISOString(),
       adminPhone: (process.env.ADMIN_PHONE ?? "").trim(),
       hasCustomPassword: Boolean(db.adminPasswordHash),
     };
+  });
+}
+
+export async function createFocusTodo(input: Pick<FocusTodo, "text" | "category">): Promise<FocusTodo> {
+  return enqueue(async () => {
+    const db = await loadDatabase();
+    const text = input.text.trim().slice(0, 200);
+    if (!text) throw new StoreError(400, "Enter a focus task.");
+    const todo: FocusTodo = {
+      id: `todo_${randomUUID().replace(/-/g, "").slice(0, 12)}`,
+      text,
+      category: input.category,
+      done: false,
+      createdAt: new Date().toISOString(),
+    };
+    db.todos = [todo, ...db.todos];
+    await persist(db);
+    return todo;
+  });
+}
+
+export async function toggleFocusTodo(id: string): Promise<FocusTodo> {
+  return enqueue(async () => {
+    const db = await loadDatabase();
+    const index = db.todos.findIndex((todo) => todo.id === id);
+    if (index === -1) throw new StoreError(404, "That focus task no longer exists.");
+    const todo = { ...db.todos[index], done: !db.todos[index].done };
+    db.todos[index] = todo;
+    await persist(db);
+    return todo;
+  });
+}
+
+export async function deleteFocusTodo(id: string): Promise<void> {
+  return enqueue(async () => {
+    const db = await loadDatabase();
+    const todos = db.todos.filter((todo) => todo.id !== id);
+    if (todos.length === db.todos.length) throw new StoreError(404, "That focus task no longer exists.");
+    db.todos = todos;
+    await persist(db);
   });
 }
 
@@ -416,18 +513,25 @@ export async function saveCheckIn(request: SaveCheckInRequest): Promise<SaveChec
       throw new StoreError(409, `A check-in already exists for ${formatDateMedium(normalizedDate)}.`);
     }
 
-    const previousEntryIds = new Set((existing?.entries ?? []).map((entry) => entry.id));
-    const entries: CheckInEntry[] = request.entries.map((entry) => ({
-      id: entry.id && previousEntryIds.has(entry.id) ? entry.id : `en_${randomUUID().replace(/-/g, "").slice(0, 10)}`,
-      project: entry.project,
-      summary: entry.summary,
-      status: entry.status,
-      progress: clampProgress(entry.progress),
-      ...(entry.link ? { link: entry.link } : {}),
-      ...(entry.blocker ? { blocker: entry.blocker } : {}),
-      ...(entry.idea ? { idea: entry.idea } : {}),
-      ...(entry.note ? { note: entry.note } : {}),
-    }));
+    const previousEntries = new Map((existing?.entries ?? []).map((entry) => [entry.id, entry]));
+    const entries: CheckInEntry[] = request.entries.map((entry) => {
+      const id = entry.id && previousEntries.has(entry.id)
+        ? entry.id
+        : `en_${randomUUID().replace(/-/g, "").slice(0, 10)}`;
+      const previousEntry = previousEntries.get(id);
+      return {
+        id,
+        project: entry.project,
+        summary: entry.summary,
+        status: entry.status,
+        progress: clampProgress(entry.progress),
+        ...(entry.link ? { link: entry.link } : {}),
+        ...(entry.blocker ? { blocker: entry.blocker } : {}),
+        ...(entry.idea ? { idea: entry.idea } : {}),
+        ...(entry.note ? { note: entry.note } : {}),
+        ...(previousEntry?.reactions ? { reactions: previousEntry.reactions } : {}),
+      };
+    });
 
     let meeting: Meeting | undefined;
     if (request.meeting) {
@@ -443,7 +547,7 @@ export async function saveCheckIn(request: SaveCheckInRequest): Promise<SaveChec
             toDhakaInstant(previous.date, previous.time).toISOString(),
             nextAt,
             "RESCHEDULED",
-            "Admin",
+            ADMIN_NAME,
             nowIso,
             "Meeting slot updated in the check-in.",
           ),
@@ -457,7 +561,7 @@ export async function saveCheckIn(request: SaveCheckInRequest): Promise<SaveChec
               ...previous.rescheduleRequest,
               status: "REJECTED",
               decidedAt: nowIso,
-              decidedBy: "Admin",
+              decidedBy: ADMIN_NAME,
               decisionNote: "Superseded by an admin update to the meeting.",
             }
           : previous?.rescheduleRequest;
@@ -541,6 +645,60 @@ export async function patchEntry(request: EntryPatchRequest): Promise<EntryPatch
   });
 }
 
+export async function addOwnerNote(
+  checkInId: string,
+  text: string,
+  entryId?: string,
+  projectName?: string,
+): Promise<{ checkIn: CheckIn }> {
+  return enqueue(async () => {
+    const db = await loadDatabase();
+    const checkIn = db.checkIns.find((item) => item.id === checkInId);
+    if (!checkIn) throw new StoreError(404, "That check-in no longer exists.");
+
+    let taggedProject: Pick<NoteItem, "entryId" | "projectName"> | undefined;
+    if (entryId) {
+      const entry = checkIn.entries.find((item) => item.id === entryId);
+      if (!entry) throw new StoreError(404, "That project entry no longer exists.");
+      taggedProject = { entryId: entry.id, projectName: entry.project };
+    } else if (projectName) {
+      taggedProject = { projectName };
+    }
+
+    const now = new Date().toISOString();
+    const updated: CheckIn = {
+      ...checkIn,
+      notes: appendNotes(checkIn.notes, makeNote(ADMIN_NAME, "ADMIN", text, now, taggedProject)),
+      updatedAt: now,
+    };
+    db.checkIns[db.checkIns.indexOf(checkIn)] = updated;
+    await persist(db);
+    return { checkIn: updated };
+  });
+}
+
+export async function toggleNoteResolved(checkInId: string, noteId: string): Promise<{ checkIn: CheckIn }> {
+  return enqueue(async () => {
+    const db = await loadDatabase();
+    const checkIn = db.checkIns.find((item) => item.id === checkInId);
+    if (!checkIn) throw new StoreError(404, "That check-in no longer exists.");
+    const note = checkIn.notes?.find((item) => item.id === noteId);
+    if (!note) throw new StoreError(404, "That note no longer exists.");
+
+    const updatedAt = new Date().toISOString();
+    const updated: CheckIn = {
+      ...checkIn,
+      notes: checkIn.notes?.map((item) =>
+        item.id === noteId ? { ...item, resolved: !item.resolved } : item,
+      ),
+      updatedAt,
+    };
+    db.checkIns[db.checkIns.indexOf(checkIn)] = updated;
+    await persist(db);
+    return { checkIn: updated };
+  });
+}
+
 export async function deleteCheckIn(id: string): Promise<void> {
   return enqueue(async () => {
     const db = await loadDatabase();
@@ -608,12 +766,46 @@ export async function getReviewerState(token: string): Promise<ReviewerWorkspace
     const subscriber = db.subscribers.find((item) => item.token === token && !item.revokedAt);
     if (!subscriber) return null;
     const now = new Date();
+    db.lastReviewedAt = now.toISOString();
+    db.lastReviewedBy = subscriber.name;
+    await persist(db);
     return {
       checkIns: sortCheckIns(db.checkIns),
+      todos: db.todos,
+      adminName: ADMIN_NAME,
       reviewer: { id: subscriber.id, name: subscriber.name, role: subscriber.role },
       today: todayDhaka(now),
       serverNow: now.toISOString(),
     };
+  });
+}
+
+export async function toggleEntryReaction(
+  checkInId: string,
+  entryId: string,
+  key: EntryReaction["key"],
+  label: string,
+  by: string,
+): Promise<{ checkIn: CheckIn }> {
+  return enqueue(async () => {
+    const db = await loadDatabase();
+    const checkIn = db.checkIns.find((item) => item.id === checkInId);
+    if (!checkIn) throw new StoreError(404, "That check-in no longer exists.");
+    const entry = checkIn.entries.find((item) => item.id === entryId);
+    if (!entry) throw new StoreError(404, "That project entry no longer exists.");
+
+    const current = entry.reactions ?? [];
+    const alreadyReacted = current.some((reaction) => reaction.key === key && reaction.by === by);
+    const reactions = alreadyReacted
+      ? current.filter((reaction) => reaction.key !== key || reaction.by !== by)
+      : [...current, { key, label, by, at: new Date().toISOString() }];
+    const updated: CheckIn = {
+      ...checkIn,
+      entries: checkIn.entries.map((item) => (item.id === entryId ? { ...item, reactions } : item)),
+    };
+    db.checkIns[db.checkIns.indexOf(checkIn)] = updated;
+    await persist(db);
+    return { checkIn: updated };
   });
 }
 
@@ -627,6 +819,16 @@ export async function respondAsReviewer(token: string, request: ReviewRespondReq
     if (index === -1) throw new StoreError(404, "That check-in no longer exists.");
 
     const checkIn = db.checkIns[index];
+    const projectEntry = request.entryId ? checkIn.entries.find((entry) => entry.id === request.entryId) : undefined;
+    if (request.entryId && !projectEntry) throw new StoreError(400, "That project entry no longer exists.");
+    const projectContext = projectEntry
+      ? { entryId: projectEntry.id, projectName: projectEntry.project }
+      : {
+          ...(request.entryId ? { entryId: request.entryId } : {}),
+          ...(request.projectName ? { projectName: request.projectName } : {}),
+        };
+    const projectLabel = projectContext.projectName;
+    const projectSuffix = projectLabel ? ` · ${projectLabel}` : "";
     const now = new Date();
     const nowIso = now.toISOString();
 
@@ -657,6 +859,16 @@ export async function respondAsReviewer(token: string, request: ReviewRespondReq
           ...meeting!,
           date: newDate,
           time: newTime,
+          meetingType: pendingRequest.meetingType ?? meeting!.meetingType,
+          url: pendingRequest.meetingType === "IN_PERSON" ? undefined : meeting!.url,
+          location:
+            pendingRequest.meetingType === "IN_PERSON"
+              ? pendingRequest.location
+              : pendingRequest.meetingType === "ONLINE"
+                ? undefined
+                : meeting!.location,
+          entryId: pendingRequest.entryId ?? meeting!.entryId,
+          projectName: pendingRequest.projectName ?? meeting!.projectName,
           proposedAt: pendingRequest.requestedAt,
           pendingProposedAt: undefined,
           pendingNote: undefined,
@@ -679,8 +891,9 @@ export async function respondAsReviewer(token: string, request: ReviewRespondReq
         activity = {
           id: `act_${randomBytes(6).toString("hex")}`,
           kind: "approved",
-          title: `${subscriber.name} approved the proposed meeting time`,
-          detail: `${slotText(newDate, newTime)} — confirmed`,
+          checkInId: checkIn.id,
+          title: `${subscriber.name} approved the proposed meeting time${pendingRequest.projectName ? ` for ${pendingRequest.projectName}` : ""}`,
+          detail: `${slotText(newDate, newTime)}${pendingRequest.projectName ? ` · ${pendingRequest.projectName}` : ""} — confirmed`,
           at: nowIso,
           read: false,
         };
@@ -699,14 +912,17 @@ export async function respondAsReviewer(token: string, request: ReviewRespondReq
             status: "APPROVED",
           };
         }
-        if (request.note) notes = appendNotes(notes, makeNote(subscriber.name, "REVIEWER", request.note, nowIso));
+        if (request.note) {
+          notes = appendNotes(notes, makeNote(subscriber.name, "REVIEWER", request.note, nowIso, projectContext));
+        }
         activity = {
           id: `act_${randomBytes(6).toString("hex")}`,
           kind: "approved",
-          title: `${subscriber.name} approved the meeting`,
+          checkInId: checkIn.id,
+          title: `${subscriber.name} approved the meeting${projectSuffix}`,
           detail: meeting
-            ? `${slotText(meeting.date, meeting.time)} · ${projectCount} project${projectCount === 1 ? "" : "s"} · Avg ${averageProgress(checkIn.entries)}%`
-            : `${formatDateMedium(checkIn.date)} · ${projectCount} project${projectCount === 1 ? "" : "s"} · Avg ${averageProgress(checkIn.entries)}%`,
+            ? `${slotText(meeting.date, meeting.time)}${projectSuffix} · ${projectCount} project${projectCount === 1 ? "" : "s"} · Avg ${averageProgress(checkIn.entries)}%`
+            : `${formatDateMedium(checkIn.date)}${projectSuffix} · ${projectCount} project${projectCount === 1 ? "" : "s"} · Avg ${averageProgress(checkIn.entries)}%`,
           at: nowIso,
           read: false,
         };
@@ -720,6 +936,9 @@ export async function respondAsReviewer(token: string, request: ReviewRespondReq
         throw new StoreError(400, "Pick a time in the future (Asia/Dhaka).");
       }
       const requestedAt = toDhakaInstant(suggestedDate, suggestedTime).toISOString();
+      const meetingType = request.meetingType ?? meeting?.meetingType ?? "ONLINE";
+      const location =
+        meetingType === "IN_PERSON" ? request.location ?? meeting?.location : undefined;
       response = {
         decision: "RESCHEDULED",
         suggestedDate,
@@ -734,6 +953,9 @@ export async function respondAsReviewer(token: string, request: ReviewRespondReq
         requestedAt,
         requestedBy: subscriber.name,
         ...(request.note ? { note: request.note } : {}),
+        ...projectContext,
+        meetingType,
+        ...(location ? { location } : {}),
         status: "PENDING_ADMIN_APPROVAL",
         createdAt: nowIso,
       };
@@ -753,17 +975,22 @@ export async function respondAsReviewer(token: string, request: ReviewRespondReq
           pendingNote: request.note,
           durationMin: 30,
           agenda: defaultAgenda(checkIn),
-          meetingType: "ONLINE",
+          meetingType,
+          ...(location ? { location } : {}),
+          ...projectContext,
           status: "PENDING",
           rescheduleRequest: pendingRequest,
         };
       }
-      if (request.note) notes = appendNotes(notes, makeNote(subscriber.name, "REVIEWER", request.note, nowIso));
+      if (request.note) {
+        notes = appendNotes(notes, makeNote(subscriber.name, "REVIEWER", request.note, nowIso, projectContext));
+      }
       activity = {
         id: `act_${randomBytes(6).toString("hex")}`,
         kind: "rescheduled",
-        title: `${subscriber.name} suggested a new time — approval needed`,
-        detail: `New date requested: ${slotText(suggestedDate, suggestedTime)}${request.note ? ` — ${truncate(request.note, 64)}` : ""}`,
+        checkInId: checkIn.id,
+        title: `${subscriber.name} requested a meeting time${projectSuffix} — approval needed`,
+        detail: `New date requested: ${slotText(suggestedDate, suggestedTime)}${projectSuffix}${request.note ? ` — ${truncate(request.note, 64)}` : ""}`,
         at: nowIso,
         read: false,
       };
@@ -797,12 +1024,15 @@ export async function respondAsReviewer(token: string, request: ReviewRespondReq
             : {}),
         };
       }
-      if (request.note) notes = appendNotes(notes, makeNote(subscriber.name, "REVIEWER", request.note, nowIso));
+      if (request.note) {
+        notes = appendNotes(notes, makeNote(subscriber.name, "REVIEWER", request.note, nowIso, projectContext));
+      }
       activity = {
         id: `act_${randomBytes(6).toString("hex")}`,
         kind: "cancelled",
-        title: `${subscriber.name} cancelled the meeting`,
-        detail: `${meeting ? `${slotText(meeting.date, meeting.time)} — ` : ""}${request.note ? truncate(request.note, 96) : "Meeting declined / cancelled"}`,
+        checkInId: checkIn.id,
+        title: `${subscriber.name} cancelled the meeting${projectSuffix}`,
+        detail: `${meeting ? `${slotText(meeting.date, meeting.time)}${projectSuffix} — ` : ""}${request.note ? truncate(request.note, 96) : "Meeting declined / cancelled"}`,
         at: nowIso,
         read: false,
       };
@@ -815,12 +1045,13 @@ export async function respondAsReviewer(token: string, request: ReviewRespondReq
         respondedBy: subscriber.name,
         respondedById: subscriber.id,
       };
-      notes = appendNotes(notes, makeNote(subscriber.name, "REVIEWER", request.note, nowIso));
+      notes = appendNotes(notes, makeNote(subscriber.name, "REVIEWER", request.note, nowIso, projectContext));
       activity = {
         id: `act_${randomBytes(6).toString("hex")}`,
         kind: "note",
-        title: `${subscriber.name} left a quick note`,
-        detail: truncate(request.note, 96),
+        checkInId: checkIn.id,
+        title: `${subscriber.name} left a note${projectLabel ? ` on ${projectLabel}` : ""}`,
+        detail: `${projectLabel ? `${projectLabel} · ` : ""}${truncate(request.note, 96)}`,
         at: nowIso,
         read: false,
       };
@@ -869,7 +1100,7 @@ export async function respondAsAdmin(request: AdminRescheduleRequest): Promise<A
           meeting.proposedAt ?? toDhakaInstant(meeting.date, meeting.time).toISOString(),
           confirmedAt,
           "RESCHEDULED",
-          "Admin",
+          ADMIN_NAME,
           nowIso,
           meeting.pendingNote ?? pending.note,
         ),
@@ -878,29 +1109,46 @@ export async function respondAsAdmin(request: AdminRescheduleRequest): Promise<A
         ...meeting,
         date: newDate,
         time: newTime,
+        meetingType: pending.meetingType ?? meeting.meetingType,
+        url: pending.meetingType === "IN_PERSON" ? undefined : meeting.url,
+        location:
+          pending.meetingType === "IN_PERSON"
+            ? pending.location
+            : pending.meetingType === "ONLINE"
+              ? undefined
+              : meeting.location,
+        entryId: pending.entryId ?? meeting.entryId,
+        projectName: pending.projectName ?? meeting.projectName,
         proposedAt: confirmedAt,
         pendingProposedAt: undefined,
         pendingNote: undefined,
         status: "APPROVED",
         history,
-        rescheduleRequest: { ...pending, status: "APPROVED", decidedAt: nowIso, decidedBy: "Admin" },
+        rescheduleRequest: { ...pending, status: "APPROVED", decidedAt: nowIso, decidedBy: ADMIN_NAME },
       };
       const confirmationNote = request.note?.trim()
         ? `${request.note.trim()} Approved new time: ${slotText(newDate, newTime)}.`
         : `Approved your proposed time: ${slotText(newDate, newTime)}.`;
-      notes = appendNotes(notes, makeNote("Admin", "ADMIN", confirmationNote, nowIso));
+      notes = appendNotes(
+        notes,
+        makeNote(ADMIN_NAME, "ADMIN", confirmationNote, nowIso, {
+          ...(pending.entryId ? { entryId: pending.entryId } : {}),
+          ...(pending.projectName ? { projectName: pending.projectName } : {}),
+        }),
+      );
       response = {
         decision: "APPROVED",
         note: confirmationNote,
         respondedAt: nowIso,
-        respondedBy: "Admin",
+        respondedBy: ADMIN_NAME,
         respondedById: "admin",
       };
       activity = {
         id: `act_${randomBytes(6).toString("hex")}`,
         kind: "approved",
-        title: "You approved the new meeting time",
-        detail: `${slotText(newDate, newTime)} — confirmed`,
+        checkInId: checkIn.id,
+        title: `You approved the new meeting time${pending.projectName ? ` for ${pending.projectName}` : ""}`,
+        detail: `${slotText(newDate, newTime)}${pending.projectName ? ` · ${pending.projectName}` : ""} — confirmed`,
         at: nowIso,
         read: true,
       };
@@ -915,23 +1163,30 @@ export async function respondAsAdmin(request: AdminRescheduleRequest): Promise<A
           ...pending,
           status: "REJECTED",
           decidedAt: nowIso,
-          decidedBy: "Admin",
+          decidedBy: ADMIN_NAME,
           decisionNote: reason,
         },
       };
-      notes = appendNotes(notes, makeNote("Admin", "ADMIN", reason, nowIso));
+      notes = appendNotes(
+        notes,
+        makeNote(ADMIN_NAME, "ADMIN", reason, nowIso, {
+          ...(pending.entryId ? { entryId: pending.entryId } : {}),
+          ...(pending.projectName ? { projectName: pending.projectName } : {}),
+        }),
+      );
       response = {
         decision: "CANCELLED",
         note: reason,
         respondedAt: nowIso,
-        respondedBy: "Admin",
+        respondedBy: ADMIN_NAME,
         respondedById: "admin",
       };
       activity = {
         id: `act_${randomBytes(6).toString("hex")}`,
         kind: "cancelled",
-        title: "You declined the new time — meeting cancelled",
-        detail: truncate(reason, 96),
+        checkInId: checkIn.id,
+        title: `You declined the new time — meeting cancelled${pending.projectName ? ` · ${pending.projectName}` : ""}`,
+        detail: `${pending.projectName ? `${pending.projectName} · ` : ""}${truncate(reason, 96)}`,
         at: nowIso,
         read: true,
       };
@@ -950,28 +1205,41 @@ export async function respondAsAdmin(request: AdminRescheduleRequest): Promise<A
         pendingNote: request.note,
         rescheduleRequest: {
           requestedAt,
-          requestedBy: "Admin",
+          requestedBy: ADMIN_NAME,
           ...(request.note ? { note: request.note } : {}),
+          ...(pending.entryId ? { entryId: pending.entryId } : {}),
+          ...(pending.projectName ? { projectName: pending.projectName } : {}),
+          ...(pending.meetingType ? { meetingType: pending.meetingType } : {}),
+          ...(pending.location ? { location: pending.location } : {}),
           status: "PENDING_REVIEWER_APPROVAL",
           createdAt: nowIso,
           countered: true,
         },
       };
-      if (request.note) notes = appendNotes(notes, makeNote("Admin", "ADMIN", request.note, nowIso));
+      if (request.note) {
+        notes = appendNotes(
+          notes,
+          makeNote(ADMIN_NAME, "ADMIN", request.note, nowIso, {
+            ...(pending.entryId ? { entryId: pending.entryId } : {}),
+            ...(pending.projectName ? { projectName: pending.projectName } : {}),
+          }),
+        );
+      }
       response = {
         decision: "RESCHEDULED",
         suggestedDate,
         suggestedTime,
         ...(request.note ? { note: request.note } : {}),
         respondedAt: nowIso,
-        respondedBy: "Admin",
+        respondedBy: ADMIN_NAME,
         respondedById: "admin",
       };
       activity = {
         id: `act_${randomBytes(6).toString("hex")}`,
         kind: "rescheduled",
-        title: "You proposed a new meeting time",
-        detail: `${slotText(suggestedDate, suggestedTime)} — waiting on reviewer approval`,
+        checkInId: checkIn.id,
+        title: `You proposed a new meeting time${pending.projectName ? ` for ${pending.projectName}` : ""}`,
+        detail: `${slotText(suggestedDate, suggestedTime)}${pending.projectName ? ` · ${pending.projectName}` : ""} — waiting on reviewer approval`,
         at: nowIso,
         read: true,
       };
