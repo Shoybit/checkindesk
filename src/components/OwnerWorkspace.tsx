@@ -9,6 +9,7 @@ import { formatDateMedium, todayDhaka } from "@/lib/date";
 import { useNow } from "@/lib/hooks";
 import { collectMeetingLog, collectMeetings } from "@/lib/meetings";
 import type {
+  ActivityItem,
   CheckIn,
   SaveCheckInPayload,
   SaveCheckInResponse,
@@ -20,10 +21,10 @@ import { averageProgress, cn, countActiveSubs, needsReview, sortCheckIns } from 
 import { CheckInComposer } from "./CheckInComposer";
 import { CheckInFeed } from "./CheckInFeed";
 import { AdminSettingsDrawer } from "./AdminSettingsDrawer";
+import { FocusTodoCard } from "./FocusTodoCard";
 import { MeetingsLog } from "./MeetingsLog";
 import { MiniCalendar } from "./MiniCalendar";
 import { NextMeetingCard } from "./NextMeetingCard";
-import { QuickStats } from "./QuickStats";
 import { SubManagerDrawer } from "./SubManagerDrawer";
 import { WorkspaceTabs, type WorkspaceTab } from "./WorkspaceTabs";
 import { Button } from "./ui/Button";
@@ -45,6 +46,7 @@ export function OwnerWorkspace() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [composerSession, setComposerSession] = useState(0);
   const [scrollRequest, setScrollRequest] = useState(0);
+  const [activityHighlightId, setActivityHighlightId] = useState<string | null>(null);
 
   const [subsOpen, setSubsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -106,6 +108,21 @@ export function OwnerWorkspace() {
       : selectedDate
         ? checkIns.filter((checkIn) => checkIn.date === selectedDate)
         : checkIns;
+
+  useEffect(() => {
+    if (!activityHighlightId) return;
+    const frame = window.requestAnimationFrame(() => {
+      const target = Array.from(document.querySelectorAll<HTMLElement>("[data-checkin-id]")).find(
+        (element) => element.dataset.checkinId === activityHighlightId,
+      );
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    const timeout = window.setTimeout(() => setActivityHighlightId(null), 2_000);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timeout);
+    };
+  }, [activityHighlightId, workspaceTab]);
 
   /* ------------------------------- composers ------------------------------- */
 
@@ -221,6 +238,23 @@ export function OwnerWorkspace() {
     }
   }, [toast]);
 
+  function handleSelectActivity(item: ActivityItem) {
+    const checkIn = item.checkInId ? checkIns.find((candidate) => candidate.id === item.checkInId) : undefined;
+    const targetTab =
+      item.kind === "note"
+        ? checkIn?.date === today
+          ? "today"
+          : "all"
+        : item.kind === "approved" || item.kind === "rescheduled" || item.kind === "cancelled"
+          ? "meetings"
+          : "all";
+
+    setWorkspaceTab(targetTab);
+    setSelectedDate(null);
+    setMobileTab("feed");
+    setActivityHighlightId(item.checkInId ?? null);
+  }
+
   /* ------------------------------ subscribers ------------------------------ */
 
   const handleAddSubscriber = useCallback(async (name: string, role: SubscriberRole) => {
@@ -287,6 +321,9 @@ export function OwnerWorkspace() {
     <div className="min-h-dvh">
       <AppHeader
         mode="owner"
+        adminName={state?.adminName}
+        lastReviewedAt={state?.lastReviewedAt}
+        lastReviewedBy={state?.lastReviewedBy}
         today={today}
         now={state ? ticker : undefined}
         activeSubs={activeSubs}
@@ -298,6 +335,7 @@ export function OwnerWorkspace() {
         onNewCheckIn={handleNewCheckIn}
         onMarkAllRead={handleMarkAllRead}
         onMarkOneRead={handleMarkOneRead}
+        onSelectActivity={handleSelectActivity}
       />
 
       <main className="mx-auto w-full max-w-[1380px] px-4 pb-16 pt-5 lg:px-6 lg:pt-6">
@@ -311,6 +349,7 @@ export function OwnerWorkspace() {
               }}
               checkInCount={checkIns.length}
               meetingCount={meetingCount}
+              pendingCount={pendingApprovals}
             />
             <MobileTabs
               tab={mobileTab}
@@ -354,21 +393,42 @@ export function OwnerWorkspace() {
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
               <div className={cn("min-w-0 space-y-5 lg:col-span-8", mobileTab !== "feed" && "hidden lg:block")}>
                 {workspaceTab === "meetings" ? (
-                  <MeetingsLog checkIns={checkIns} now={now} onCheckInUpdated={handleCheckInUpdated} />
+                  <MeetingsLog
+                    checkIns={checkIns}
+                    now={now}
+                    adminName={state.adminName}
+                    onCheckInUpdated={handleCheckInUpdated}
+                    activityHighlightId={activityHighlightId}
+                  />
                 ) : (
                   <>
-                    <CheckInComposer
-                      open={composerOpen}
-                      session={composerSession}
-                      today={today}
-                      now={now}
-                      todayCheckIn={todayCheckIn}
-                      editingCheckIn={editingCheckIn}
-                      allMeetings={allMeetings}
-                      onOpenToday={handleNewCheckIn}
-                      onClose={closeComposer}
-                      onSave={handleSave}
-                    />
+                    {workspaceTab === "today" && !selectedDate ? (
+                      <FocusTodoCard
+                        todos={state.todos}
+                        adminName={state.adminName}
+                        mode="owner"
+                        now={now}
+                        todayCheckInId={todayCheckIn?.id}
+                        onCheckInUpdated={handleCheckInUpdated}
+                        onTodosChange={(todos) =>
+                          setState((previous) => (previous ? { ...previous, todos } : previous))
+                        }
+                      />
+                    ) : null}
+                    {composerOpen || (!todayCheckIn && workspaceTab === "today") ? (
+                      <CheckInComposer
+                        open={composerOpen}
+                        session={composerSession}
+                        today={today}
+                        now={now}
+                        todayCheckIn={todayCheckIn}
+                        editingCheckIn={editingCheckIn}
+                        allMeetings={allMeetings}
+                        onOpenToday={handleNewCheckIn}
+                        onClose={closeComposer}
+                        onSave={handleSave}
+                      />
+                    ) : null}
 
                     <CheckInFeed
                       checkIns={visibleCheckIns}
@@ -378,6 +438,8 @@ export function OwnerWorkspace() {
                       latestId={latestId}
                       mode="owner"
                       now={now}
+                      adminName={state.adminName}
+                      focusTodos={workspaceTab === "today" && !selectedDate ? state.todos : undefined}
                       heading={workspaceTab === "today" ? "Today's check-in" : "All check-ins"}
                       emptyTitle={
                         workspaceTab === "today" && !selectedDate ? "No check-in logged today yet" : undefined
@@ -395,6 +457,8 @@ export function OwnerWorkspace() {
                       onClearFilter={() => setSelectedDate(null)}
                       onNewCheckIn={handleNewCheckIn}
                       onCheckInUpdated={handleCheckInUpdated}
+                      activityHighlightId={activityHighlightId}
+                      hideHeader={workspaceTab === "today" && Boolean(todayCheckIn)}
                     />
                   </>
                 )}
@@ -411,7 +475,6 @@ export function OwnerWorkspace() {
                   selectedDate={selectedDate}
                   onSelectDate={handleSelectDate}
                 />
-                <QuickStats checkIns={checkIns} />
               </aside>
             </div>
 

@@ -1,23 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CloudOff, Link2Off, RefreshCw, ShieldAlert } from "lucide-react";
+import { CalendarDays, CalendarRange, CloudOff, History, Link2Off, RefreshCw, ShieldAlert } from "lucide-react";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { MobileTabs, type MobileTab } from "@/components/layout/MobileTabs";
 import { ApiError, apiFetch, errorMessage } from "@/lib/client";
 import { todayDhaka } from "@/lib/date";
 import { useNow } from "@/lib/hooks";
-import type { ReviewRespondResponse, ReviewerWorkspaceState } from "@/lib/types";
+import type { CheckIn, ReviewRespondResponse, ReviewerWorkspaceState } from "@/lib/types";
 import { cn, needsReview } from "@/lib/utils";
 import { CheckInFeed } from "./CheckInFeed";
+import { FocusTodoCard } from "./FocusTodoCard";
+import { MeetingsLog } from "./MeetingsLog";
 import { MiniCalendar } from "./MiniCalendar";
 import { NextMeetingCard } from "./NextMeetingCard";
-import { QuickStats } from "./QuickStats";
 import { ReviewerActionBar } from "./ReviewerActionBar";
 import { Button } from "./ui/Button";
 import { WorkspaceSkeleton } from "./WorkspaceSkeleton";
 
 type LoadStatus = "loading" | "ready" | "invalid" | "error";
+type ReviewerTab = "today" | "history" | "meetings";
 
 /**
  * Reviewer-facing workspace (`/sync/[token]`). Same visual system as the owner
@@ -31,6 +33,7 @@ export function ReviewerView({ token }: { token: string }) {
   const [retryToken, setRetryToken] = useState(0);
 
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<ReviewerTab>("today");
   const [mobileTab, setMobileTab] = useState<MobileTab>("feed");
   const ticker = useNow(15_000);
 
@@ -56,28 +59,41 @@ export function ReviewerView({ token }: { token: string }) {
     };
   }, [token, retryToken]);
 
-  const handleResponded = useCallback((result: ReviewRespondResponse) => {
+  const handleCheckInUpdated = useCallback((updatedCheckIn: CheckIn) => {
     setData((previous) =>
       previous
         ? {
             ...previous,
             checkIns: previous.checkIns.map((checkIn) =>
-              checkIn.id === result.checkIn.id ? result.checkIn : checkIn,
+              checkIn.id === updatedCheckIn.id ? updatedCheckIn : checkIn,
             ),
           }
         : previous,
     );
   }, []);
+  const handleResponded = useCallback(
+    (result: ReviewRespondResponse) => handleCheckInUpdated(result.checkIn),
+    [handleCheckInUpdated],
+  );
 
   const today = data?.today ?? todayDhaka();
   const now = ticker;
   const checkIns = data?.checkIns ?? [];
   const latest = checkIns[0];
+  const historyCheckIns = latest ? checkIns.filter((checkIn) => checkIn.id !== latest.id) : [];
   const pendingApprovals = checkIns.filter(needsReview).length;
-  const visibleCheckIns = selectedDate ? checkIns.filter((checkIn) => checkIn.date === selectedDate) : checkIns;
+  const tabCheckIns = activeTab === "today" ? (latest ? [latest] : []) : historyCheckIns;
+  const visibleCheckIns = selectedDate
+    ? tabCheckIns.filter((checkIn) => checkIn.date === selectedDate)
+    : tabCheckIns;
 
   function handleSelectDate(date: string | null) {
     setSelectedDate(date);
+    if (date) {
+      setActiveTab(date === latest?.date ? "today" : "history");
+    } else {
+      setActiveTab("today");
+    }
     if (date && window.innerWidth < 1024) {
       setMobileTab("feed");
       window.requestAnimationFrame(() => {
@@ -98,6 +114,7 @@ export function ReviewerView({ token }: { token: string }) {
     <div className="min-h-dvh">
       <AppHeader
         mode="reviewer"
+        adminName={status === "ready" ? data?.adminName : undefined}
         today={today}
         now={status === "ready" ? ticker : undefined}
         reviewer={status === "ready" ? (data?.reviewer ?? null) : null}
@@ -112,7 +129,7 @@ export function ReviewerView({ token }: { token: string }) {
         }
       />
 
-      <main className="mx-auto w-full max-w-[1380px] px-4 pb-16 pt-5 lg:px-6 lg:pt-6">
+      <main className="mx-auto w-full max-w-345 px-4 pb-16 pt-5 lg:px-6 lg:pt-6">
         {status === "ready" && data ? (
           <MobileTabs
             tab={mobileTab}
@@ -166,7 +183,7 @@ export function ReviewerView({ token }: { token: string }) {
         {status === "ready" && data ? (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             <div className={cn("min-w-0 space-y-5 lg:col-span-8", mobileTab !== "feed" && "hidden lg:block")}>
-              {latest ? (
+              {activeTab === "today" && latest ? (
                 <ReviewerActionBar
                   token={token}
                   checkIn={latest}
@@ -178,16 +195,87 @@ export function ReviewerView({ token }: { token: string }) {
                 />
               ) : null}
 
-              <CheckInFeed
-                checkIns={visibleCheckIns}
-                totalCount={checkIns.length}
-                today={data.today}
-                selectedDate={selectedDate}
-                latestId={latest?.id}
-                mode="reviewer"
-                now={now}
-                onClearFilter={() => setSelectedDate(null)}
-              />
+              <div className="space-y-4">
+                <div
+                  role="tablist"
+                  aria-label="Reviewer workspace sections"
+                  className="inline-flex max-w-full items-center gap-1 rounded-xl border border-line bg-surface p-1"
+                >
+                  {[
+                    { id: "today" as const, label: "Today", count: latest ? 1 : 0, Icon: CalendarDays },
+                    { id: "history" as const, label: "History", count: historyCheckIns.length, Icon: History },
+                    { id: "meetings" as const, label: "Meetings", Icon: CalendarRange },
+                  ].map(({ id, label, count, Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      id={`reviewer-tab-${id}`}
+                      aria-selected={activeTab === id}
+                      aria-controls="reviewer-tabpanel"
+                      onClick={() => {
+                        setActiveTab(id);
+                        setSelectedDate(null);
+                      }}
+                      className={cn(
+                        "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60",
+                        activeTab === id
+                          ? "bg-indigo-500/15 text-indigo-100"
+                          : "text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-200",
+                      )}
+                    >
+                      <Icon className="size-3.5" aria-hidden />
+                      {label}
+                      {count !== undefined ? (
+                        <span
+                          className={cn(
+                            "font-mono text-[10px] tabular-nums",
+                            activeTab === id ? "text-indigo-200/80" : "text-zinc-600",
+                          )}
+                        >
+                          {count}
+                        </span>
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+
+                <div id="reviewer-tabpanel" role="tabpanel" aria-labelledby={`reviewer-tab-${activeTab}`}>
+                  {activeTab === "meetings" ? (
+                    <MeetingsLog checkIns={checkIns} now={now} adminName={data.adminName} mode="reviewer" />
+                  ) : (
+                    <div className="space-y-5">
+                      {activeTab === "today" && !selectedDate ? (
+                        <FocusTodoCard todos={data.todos} adminName={data.adminName} mode="reviewer" now={now} />
+                      ) : null}
+                      <CheckInFeed
+                        checkIns={visibleCheckIns}
+                        totalCount={checkIns.length}
+                        today={data.today}
+                        selectedDate={selectedDate}
+                        latestId={latest?.id}
+                        mode="reviewer"
+                        now={now}
+                        adminName={data.adminName}
+                        reviewerName={data.reviewer.name}
+                        token={token}
+                        onCheckInUpdated={handleCheckInUpdated}
+                        onClearFilter={() => setSelectedDate(null)}
+                        heading={activeTab === "today" ? "Latest check-in" : "Check-in history"}
+                        emptyTitle={
+                          selectedDate
+                            ? undefined
+                            : activeTab === "history"
+                              ? "No older check-ins yet"
+                              : undefined
+                        }
+                        emptyHint={activeTab === "history" ? "Older check-ins will appear here." : undefined}
+                        hideHeader
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
 
             <aside
@@ -201,7 +289,6 @@ export function ReviewerView({ token }: { token: string }) {
                 selectedDate={selectedDate}
                 onSelectDate={handleSelectDate}
               />
-              <QuickStats checkIns={checkIns} />
             </aside>
           </div>
         ) : null}
