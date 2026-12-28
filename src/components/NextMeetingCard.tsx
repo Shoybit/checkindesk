@@ -13,6 +13,7 @@ import {
   VideoOff,
 } from "lucide-react";
 import { formatDateMedium, formatDuration, formatEndTime, formatTime, getCountdown } from "@/lib/date";
+import { buildGoogleCalendarUrl } from "@/lib/calendar";
 import { downloadMeetingIcs } from "@/lib/ics";
 import { getMeetingsOnDate, getNextMeeting, meetingEnd, meetingStart, meetingTypeOf } from "@/lib/meetings";
 import { statusSummary } from "@/lib/status";
@@ -186,6 +187,15 @@ export function NextMeetingCard({ checkIns, now, today, mode }: NextMeetingCardP
               {countdown.label}
             </span>
           </div>
+          <a
+            href={buildGoogleCalendarUrl(meeting)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-400 transition-colors hover:text-indigo-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60"
+          >
+            <CalendarPlus className="size-3.5" aria-hidden />
+            Add to Google Calendar
+          </a>
         </div>
 
         {/* Mode block: crisp mode badge + join link for online meetings, venue for in-person */}
@@ -230,7 +240,7 @@ export function NextMeetingCard({ checkIns, now, today, mode }: NextMeetingCardP
         <div className="mt-3">
           <Button variant="secondary" size="md" className="w-full" onClick={handleAddToCalendar}>
             <CalendarPlus className="size-4" aria-hidden />
-            Add to Calendar
+            Download .ics
           </Button>
         </div>
 

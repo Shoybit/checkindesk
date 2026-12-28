@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   CalendarClock,
   CalendarDays,
+  CalendarPlus,
   CalendarX2,
   CheckCircle2,
   Check,
@@ -22,6 +23,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { apiFetch, errorMessage } from "@/lib/client";
+import { buildGoogleCalendarUrl } from "@/lib/calendar";
 import { collectMeetings, findExactTimeConflict } from "@/lib/meetings";
 import {
   addDays,
@@ -300,12 +302,25 @@ export function CheckInCard({
 
       {/* The sidebar owns full meeting details; keep only its status and time here. */}
       {checkIn.meeting ? (
-        <div className="mt-3 flex min-h-9 flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-line-2 bg-surface-2/60 px-3 py-2">
-          {summaryStatus}
-          <span className="text-xs text-zinc-500" aria-hidden>·</span>
-          <span className="font-mono text-xs tabular-nums text-zinc-300">
-            {formatDateMedium(checkIn.meeting.date)} · {formatTime(checkIn.meeting.time)}
-          </span>
+        <div className="mt-3 rounded-lg border border-line-2 bg-surface-2/60 px-3 py-2">
+          <div className="flex min-h-5 flex-wrap items-center gap-x-2.5 gap-y-1">
+            {summaryStatus}
+            <span className="text-xs text-zinc-500" aria-hidden>·</span>
+            <span className="font-mono text-xs tabular-nums text-zinc-300">
+              {formatDateMedium(checkIn.meeting.date)} · {formatTime(checkIn.meeting.time)}
+            </span>
+          </div>
+          {checkIn.meeting.status !== "CANCELLED" ? (
+            <a
+              href={buildGoogleCalendarUrl(checkIn.meeting)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-400 transition-colors hover:text-indigo-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60"
+            >
+              <CalendarPlus className="size-3.5" aria-hidden />
+              Add to Google Calendar
+            </a>
+          ) : null}
         </div>
       ) : (
         <div className="mt-3">{summaryStatus}</div>

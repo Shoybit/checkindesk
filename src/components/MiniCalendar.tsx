@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, CalendarRange, ChevronLeft, ChevronRight, MapPin } from "lucide-react";
+import { AlertTriangle, CalendarPlus, CalendarRange, ChevronLeft, ChevronRight, MapPin } from "lucide-react";
 import {
   buildMonthGrid,
   formatDateMedium,
@@ -12,6 +12,7 @@ import {
   yearMonthOf,
 } from "@/lib/date";
 import { collectMeetings, findDateConflicts, type MeetingSlot } from "@/lib/meetings";
+import { buildGoogleCalendarUrl } from "@/lib/calendar";
 import { MEETING_STATUS_META } from "@/lib/status";
 import type { CheckIn, MeetingStatus } from "@/lib/types";
 import { averageProgress, cn } from "@/lib/utils";
@@ -271,6 +272,17 @@ export function MiniCalendar({ today, checkIns, selectedDate, onSelectDate }: Mi
                       {meeting.label}
                       <span className="text-zinc-500"> · {MEETING_STATUS_META[meeting.status].label}</span>
                     </p>
+                    {meeting.status !== "CANCELLED" ? (
+                      <a
+                        href={buildGoogleCalendarUrl(meeting)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-medium text-zinc-500 transition-colors hover:text-indigo-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60"
+                      >
+                        <CalendarPlus className="size-3" aria-hidden />
+                        Add to Google Calendar
+                      </a>
+                    ) : null}
                     {meeting.meetingType === "IN_PERSON" ? (
                       <p className="mt-0.5 flex items-start gap-1 text-[10px] leading-relaxed text-zinc-500">
                         <MapPin className="mt-px size-2.5 shrink-0 text-indigo-300/80" aria-hidden />

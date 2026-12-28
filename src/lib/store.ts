@@ -537,18 +537,6 @@ export async function saveCheckIn(request: SaveCheckInRequest): Promise<SaveChec
       throw new StoreError(404, "That check-in no longer exists.");
     }
 
-    // Updating the record being edited on its own date is never a duplicate-date conflict.
-    const editingId = existing?.id ?? request.id;
-    const editingSameDate = Boolean(existing && normalizeDateKey(existing.date) === normalizedDate);
-    const dateTaken =
-      !editingSameDate &&
-      db.checkIns.some(
-        (record) => record.id !== editingId && normalizeDateKey(record.date) === normalizedDate,
-      );
-    if (dateTaken) {
-      throw new StoreError(409, `A check-in already exists for ${formatDateMedium(normalizedDate)}.`);
-    }
-
     if (
       request.meeting &&
       findExactTimeConflict(
@@ -559,6 +547,18 @@ export async function saveCheckIn(request: SaveCheckInRequest): Promise<SaveChec
       )
     ) {
       throw new StoreError(409, "This time slot is already booked.");
+    }
+
+    // Updating the record being edited on its own date is never a duplicate-date conflict.
+    const editingId = existing?.id ?? request.id;
+    const editingSameDate = Boolean(existing && normalizeDateKey(existing.date) === normalizedDate);
+    const dateTaken =
+      !editingSameDate &&
+      db.checkIns.some(
+        (record) => record.id !== editingId && normalizeDateKey(record.date) === normalizedDate,
+      );
+    if (dateTaken) {
+      throw new StoreError(409, `A check-in already exists for ${formatDateMedium(normalizedDate)}.`);
     }
 
     const previousEntries = new Map((existing?.entries ?? []).map((entry) => [entry.id, entry]));

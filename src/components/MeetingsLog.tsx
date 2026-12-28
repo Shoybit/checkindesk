@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CalendarClock, CalendarPlus, CalendarRange, Clock3, ExternalLink, MapPin, Video } from "lucide-react";
 import { formatDateLong, formatEndTime, formatRelative, formatTime, formatTimestamp } from "@/lib/date";
+import { buildGoogleCalendarUrl } from "@/lib/calendar";
 import { downloadMeetingIcs } from "@/lib/ics";
 import { collectMeetingLog, collectMeetings, meetingEnd, meetingTypeOf } from "@/lib/meetings";
 import type { MeetingLogEntry } from "@/lib/meetings";
@@ -205,6 +206,17 @@ export function MeetingsLog({
                         {formatTime(entry.time)} – {formatEndTime(entry.time, entry.durationMin)}
                       </span>
                     </p>
+                    {!entry.isHistory && !entry.isRequest && entry.status !== "CANCELLED" ? (
+                      <a
+                        href={buildGoogleCalendarUrl(entry)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-400 transition-colors hover:text-indigo-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60"
+                      >
+                        <CalendarPlus className="size-3.5" aria-hidden />
+                        Add to Google Calendar
+                      </a>
+                    ) : null}
                     <p className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-zinc-500">
                       <span className="inline-flex items-center gap-1">
                         <Clock3 className="size-3" aria-hidden />
