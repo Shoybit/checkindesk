@@ -130,10 +130,10 @@ export function createSeedDatabase(now: Date): Database {
       decision: "APPROVED",
       note: "Solid progress — green light on the rate-limit rollout.",
       respondedAt: at(yesterday, "18:40"),
-      respondedBy: "Rafiq Ahmed",
-      respondedById: "sub_rafiq",
+      respondedBy: "Saifur Rana",
+      respondedById: "sub_saifur",
     },
-    notes: [makeNote("note_seed_1", "Rafiq Ahmed", "REVIEWER", "Solid progress — green light on the rate-limit rollout.", at(yesterday, "18:40"))],
+    notes: [makeNote("note_seed_1", "Saifur Rana", "REVIEWER", "Solid progress — green light on the rate-limit rollout.", at(yesterday, "18:40"))],
     createdAt: at(yesterday, "09:10"),
     updatedAt: at(yesterday, "09:42"),
     edited: true,
@@ -231,13 +231,13 @@ export function createSeedDatabase(now: Date): Database {
       decision: "NOTE",
       note: "Keep an eye on the rate-limit canary before widening the rollout. Good momentum on the composer.",
       respondedAt: at(threeDaysAgo, "19:05"),
-      respondedBy: "Rafiq Ahmed",
-      respondedById: "sub_rafiq",
+      respondedBy: "Saifur Rana",
+      respondedById: "sub_saifur",
     },
     notes: [
       makeNote(
         "note_seed_3",
-        "Rafiq Ahmed",
+        "Saifur Rana",
         "REVIEWER",
         "Keep an eye on the rate-limit canary before widening the rollout. Good momentum on the composer.",
         at(threeDaysAgo, "19:05"),
@@ -275,10 +275,10 @@ export function createSeedDatabase(now: Date): Database {
 
   const subscribers: Subscriber[] = [
     {
-      id: "sub_rafiq",
-      name: "Rafiq Ahmed",
+      id: "sub_saifur",
+      name: "Saifur Rana",
       role: "Boss",
-      token: "rafiq-4f8a2c91d3e7",
+      token: "saifur-4f8a2c91d3e7",
       createdAt: at(addDays(today, -12), "11:00"),
       revokedAt: null,
     },
@@ -297,7 +297,7 @@ export function createSeedDatabase(now: Date): Database {
     {
       id: "act_seed_1",
       kind: "approved",
-      title: "Rafiq Ahmed approved your check-in",
+      title: "Saifur Rana approved your check-in",
       detail: `${formatDateMedium(yesterday)} · 3 projects · Avg 85%`,
       at: at(yesterday, "18:40"),
       read: false,
@@ -313,7 +313,7 @@ export function createSeedDatabase(now: Date): Database {
     {
       id: "act_seed_3",
       kind: "note",
-      title: "Rafiq Ahmed left a quick note",
+      title: "Saifur Rana left a quick note",
       detail: "Keep an eye on the rate-limit canary before widening the rollout.",
       at: at(threeDaysAgo, "19:05"),
       read: true,

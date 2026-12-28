@@ -69,7 +69,7 @@ npm run start       # serve the production build
 
 | Reviewer | Role | Link |
 | --- | --- | --- |
-| Rafiq Ahmed | Boss | `/sync/rafiq-4f8a2c91d3e7` |
+| Saifur Rana | Boss | `/sync/saifur-4f8a2c91d3e7` |
 | Nusrat Jahan | Team Lead | `/sync/nusrat-9b1e7a52c6f0` |
 
 Revoked or unknown tokens show a clear inactive-link state. New subscribers get a unique `name-<12hex>` token.
