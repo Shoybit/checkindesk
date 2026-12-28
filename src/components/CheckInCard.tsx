@@ -855,7 +855,7 @@ function EntryRow({
         <ProgressBar value={entry.progress} gradient={meta.bar} label={`${entry.project} progress`} />
       </div>
 
-      {details.length > 0 ? (
+      {details.length > 0 && !canRespond ? (
         <>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {details.map((detail) => {
@@ -1067,12 +1067,17 @@ function EntryRow({
 
       {canRespond ? (
         <div className="mt-2">
-          <div className="flex flex-wrap items-center gap-1">
+          <div
+            className="flex flex-wrap items-center gap-x-1 gap-y-1 border-t border-white/[0.06] pt-2"
+            role="group"
+            aria-label={`${entry.project} reviewer actions`}
+          >
             <button
               type="button"
               onClick={() => {
                 setReviewerPanel((current) => (current === "note" ? null : "note"));
                 setProjectNote("");
+                setExpandedDetail(null);
               }}
               aria-expanded={reviewerPanel === "note"}
               className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-zinc-500 transition-colors hover:bg-white/[0.05] hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60"
@@ -1080,11 +1085,43 @@ function EntryRow({
               <MessageSquareText className="size-3.5" aria-hidden />
               Note
             </button>
+            {entry.status === "BLOCKED" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setReviewerPanel(null);
+                  setExpandedDetail((current) => (current === "blocker" ? null : "blocker"));
+                }}
+                aria-expanded={expandedDetail === "blocker"}
+                aria-controls={`entry-detail-${entry.id}`}
+                disabled={!entry.blocker}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-zinc-500 transition-colors hover:bg-white/[0.05] hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60 disabled:cursor-default disabled:opacity-50"
+              >
+                <AlertTriangle className="size-3.5" aria-hidden />
+                Blocker
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setReviewerPanel(null);
+                  setExpandedDetail((current) => (current === "idea" ? null : "idea"));
+                }}
+                aria-expanded={expandedDetail === "idea"}
+                aria-controls={`entry-detail-${entry.id}`}
+                disabled={!entry.idea}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-zinc-500 transition-colors hover:bg-white/[0.05] hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60 disabled:cursor-default disabled:opacity-50"
+              >
+                <Lightbulb className="size-3.5" aria-hidden />
+                Idea
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
                 setReviewerPanel((current) => (current === "meeting" ? null : "meeting"));
                 setRequestDate(addDays(reviewerToday, 1));
+                setExpandedDetail(null);
               }}
               aria-expanded={reviewerPanel === "meeting"}
               className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-medium text-zinc-500 transition-colors hover:bg-white/[0.05] hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60"
@@ -1220,6 +1257,18 @@ function EntryRow({
                 </button>
               </div>
             </form>
+          ) : null}
+
+          {activeDetail ? (
+            <div
+              id={`entry-detail-${entry.id}`}
+              className="mt-2 rounded-md border-l-2 border-indigo-400/60 bg-white/[0.03] px-3 py-2"
+            >
+              <p className="text-xs leading-relaxed text-zinc-300">
+                <span className="mr-1 font-semibold">{activeDetail.label}</span>
+                {activeDetail.text}
+              </p>
+            </div>
           ) : null}
         </div>
       ) : null}
