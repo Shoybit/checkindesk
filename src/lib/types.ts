@@ -196,7 +196,7 @@ export interface WorkspaceState {
   subscribers: Subscriber[];
   activity: ActivityItem[];
   todos: FocusTodo[];
-  assignedProjects: AssignedProject[];
+  assignedProjects?: AssignedProject[];
   adminName: string;
   lastReviewedAt?: string;
   lastReviewedBy?: string;
@@ -213,7 +213,7 @@ export interface WorkspaceState {
 export interface ReviewerWorkspaceState {
   checkIns: CheckIn[];
   todos: FocusTodo[];
-  assignedProjects: AssignedProject[];
+  assignedProjects?: AssignedProject[];
   adminName: string;
   reviewer: Pick<Subscriber, "id" | "name" | "role">;
   today: string;

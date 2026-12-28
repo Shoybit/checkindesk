@@ -30,14 +30,18 @@ type LoadStatus = "loading" | "ready" | "invalid" | "error";
 type ReviewerTab = "today" | "history" | "meetings";
 
 /**
- * Reviewer-facing workspace (`/sync/[token]`). Same visual system as the owner
- * view, deliberately stripped of composer, edit/delete controls, and the Subs
- * drawer — only the sticky three-action review bar remains.
+ * Reviewer-facing workspace, shared by token links and authenticated sessions.
  */
-export function ReviewerView({ token }: { token: string }) {
+export function ReviewerView({
+  token,
+  initialData,
+}: {
+  token?: string;
+  initialData?: ReviewerWorkspaceState;
+}) {
   const toast = useToast();
-  const [status, setStatus] = useState<LoadStatus>("loading");
-  const [data, setData] = useState<ReviewerWorkspaceState | null>(null);
+  const [status, setStatus] = useState<LoadStatus>(initialData ? "ready" : "loading");
+  const [data, setData] = useState<ReviewerWorkspaceState | null>(initialData ?? null);
   const [error, setError] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);
 
@@ -52,8 +56,11 @@ export function ReviewerView({ token }: { token: string }) {
   const ticker = useNow(15_000);
 
   useEffect(() => {
+    if (initialData && retryToken === 0) return;
     let alive = true;
-    apiFetch<ReviewerWorkspaceState>(`/api/sync/${encodeURIComponent(token)}`)
+    apiFetch<ReviewerWorkspaceState>(
+      token ? `/api/sync/${encodeURIComponent(token)}` : "/api/reviewer",
+    )
       .then((result) => {
         if (!alive) return;
         setData(result);
@@ -71,7 +78,7 @@ export function ReviewerView({ token }: { token: string }) {
     return () => {
       alive = false;
     };
-  }, [token, retryToken]);
+  }, [initialData, token, retryToken]);
 
   const handleCheckInUpdated = useCallback((updatedCheckIn: CheckIn) => {
     setData((previous) =>
@@ -131,7 +138,7 @@ export function ReviewerView({ token }: { token: string }) {
     setProjectSubmitting(true);
     try {
       const result = await apiFetch<{ project: AssignedProject }>(
-        `/api/sync/${encodeURIComponent(token)}/projects`,
+        token ? `/api/sync/${encodeURIComponent(token)}/projects` : "/api/reviewer/projects",
         {
           method: "POST",
           body: {
@@ -145,7 +152,7 @@ export function ReviewerView({ token }: { token: string }) {
         previous
           ? {
               ...previous,
-              assignedProjects: [result.project, ...previous.assignedProjects],
+              assignedProjects: [result.project, ...(previous.assignedProjects ?? [])],
             }
           : previous,
       );
@@ -308,9 +315,9 @@ export function ReviewerView({ token }: { token: string }) {
                       Assign a Project
                     </Button>
                   </div>
-                  {data.assignedProjects.length ? (
+                  {(data.assignedProjects ?? []).length ? (
                     <div className="mt-3 divide-y divide-white/5">
-                      {data.assignedProjects.map((project) => (
+                      {(data.assignedProjects ?? []).map((project) => (
                         <article key={project.id} className="py-3 first:pt-1 last:pb-0">
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <div className="min-w-0">

@@ -501,7 +501,7 @@ function EntryRow({
   const [replyText, setReplyText] = useState("");
   const [replySaving, setReplySaving] = useState(false);
   const [reactionSaving, setReactionSaving] = useState<string | null>(null);
-  const canRespond = Boolean(reviewerCheckInId && reviewerToken && onReviewerUpdated);
+  const canRespond = Boolean(reviewerCheckInId && onReviewerUpdated);
   const canReact = Boolean(canRespond && reviewerName);
   const reviewerPanelId = `reviewer-entry-${reviewerCheckInId ?? checkInId ?? entry.id}`;
   const knownReactions = (entry.reactions ?? []).filter((reaction) =>
@@ -620,11 +620,11 @@ function EntryRow({
       location?: string;
     },
   ) {
-    if (!reviewerCheckInId || !reviewerToken || !onReviewerUpdated || saving) return;
+    if (!reviewerCheckInId || !onReviewerUpdated || saving) return;
     setSaving(true);
     try {
       const result = await apiFetch<ReviewRespondResponse>(
-        `/api/sync/${encodeURIComponent(reviewerToken)}/respond`,
+        reviewerToken ? `/api/sync/${encodeURIComponent(reviewerToken)}/respond` : "/api/reviewer/respond",
         {
           method: "POST",
           body: {
@@ -700,11 +700,11 @@ function EntryRow({
   }
 
   async function handleReaction(key: EntryReactionKey) {
-    if (!reviewerToken || !reviewerCheckInId || !onReviewerUpdated || reactionSaving) return;
+    if (!reviewerCheckInId || !onReviewerUpdated || reactionSaving) return;
     setReactionSaving(key);
     try {
       const result = await apiFetch<{ checkIn: CheckIn }>(
-        `/api/sync/${encodeURIComponent(reviewerToken)}/reactions`,
+        reviewerToken ? `/api/sync/${encodeURIComponent(reviewerToken)}/reactions` : "/api/reviewer/reactions",
         {
           method: "POST",
           body: { checkInId: reviewerCheckInId, entryId: entry.id, key },

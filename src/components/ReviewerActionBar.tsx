@@ -39,7 +39,7 @@ import { useToast } from "./ui/Toast";
 type Panel = "reschedule" | "note" | "cancel" | null;
 
 interface ReviewerActionBarProps {
-  token: string;
+  token?: string;
   /** The latest check-in the reviewer is acting on. */
   checkIn: CheckIn;
   /** Every check-in, used to detect overlapping meeting slots. */
@@ -123,7 +123,7 @@ export function ReviewerActionBar({
     setSubmitting(decision);
     try {
       const result = await apiFetch<ReviewRespondResponse>(
-        `/api/sync/${encodeURIComponent(token)}/respond`,
+        token ? `/api/sync/${encodeURIComponent(token)}/respond` : "/api/reviewer/respond",
         {
           method: "POST",
           body: { checkInId: checkIn.id, decision, ...extra },

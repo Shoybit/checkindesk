@@ -6,6 +6,13 @@ import { getAdminAuthConfig } from "./store";
 export const SESSION_COOKIE = "checkindesk_admin_session";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+export type SessionRole = "ADMIN" | "REVIEWER";
+
+export interface SessionClaims {
+  role: SessionRole;
+  name: string;
+}
+
 export class AuthError extends Error {
   status: number;
 
@@ -56,8 +63,8 @@ export async function verifyCurrentAdminPassword(password: string): Promise<bool
 }
 
 /** Accepts the env phone (e.g. +88017…) or its local 11-digit form (017…). */
-function matchesConfiguredPhone(candidate: string): boolean {
-  const configured = (process.env.ADMIN_PHONE || "").trim();
+function matchesConfiguredPhone(candidate: string, value: string | undefined): boolean {
+  const configured = (value || "").trim();
   if (!configured) return false;
   const given = digits(candidate);
   const expected = digits(configured);
@@ -68,55 +75,94 @@ function matchesConfiguredPhone(candidate: string): boolean {
 /** Verifies the admin credentials from .env or the persisted scrypt hash. */
 export async function verifyAdminCredentials(phone: string, password: string): Promise<boolean> {
   const secret = signingSecret();
-  if (!secret || !process.env.ADMIN_PASSWORD) return false;
-  if (!matchesConfiguredPhone(phone)) return false;
+  if (!secret || !matchesConfiguredPhone(phone, process.env.ADMIN_PHONE)) return false;
 
   const config = await getAdminAuthConfig();
-  if (config.passwordHash) return verifyPasswordHash(password, config.passwordHash);
-  return equalText(password, process.env.ADMIN_PASSWORD);
+  if (config.passwordHash) return verifyPasswordHash(password.trim(), config.passwordHash);
+  const expectedPassword = process.env.ADMIN_PASSWORD?.trim();
+  return Boolean(expectedPassword && equalText(password.trim(), expectedPassword));
+}
+
+export function verifyReviewerCredentials(phone: string, password: string): boolean {
+  const secret = signingSecret();
+  const expectedPassword = process.env.REVIEWER_PASSWORD?.trim();
+  return Boolean(
+    secret &&
+      expectedPassword &&
+      matchesConfiguredPhone(phone, process.env.REVIEWER_PHONE) &&
+      equalText(password.trim(), expectedPassword),
+  );
 }
 
 function sign(payload: string, secret: string): string {
   return createHmac("sha256", secret).update(payload).digest("base64url");
 }
 
-export async function createSessionToken(): Promise<string> {
+function defaultSessionName(role: SessionRole): string {
+  const configured = role === "ADMIN" ? process.env.ADMIN_NAME : process.env.REVIEWER_NAME;
+  return configured?.trim() || (role === "ADMIN" ? "Shoyaib" : "Saifur Rana");
+}
+
+export async function createSessionToken(role: SessionRole, name = defaultSessionName(role)): Promise<string> {
   const secret = signingSecret();
   if (!secret) throw new AuthError("OWNER_SECRET is not configured on the server.");
   const config = await getAdminAuthConfig();
   const body = Buffer.from(
-    JSON.stringify({ sub: "admin", v: config.sessionVersion, exp: Date.now() + SESSION_TTL_MS }),
+    JSON.stringify({
+      sub: role.toLowerCase(),
+      role,
+      name,
+      v: config.sessionVersion,
+      exp: Date.now() + SESSION_TTL_MS,
+    }),
     "utf8",
   ).toString("base64url");
   return `${body}.${sign(body, secret)}`;
 }
 
-export async function verifySessionToken(token: string | undefined): Promise<boolean> {
+export async function verifySessionToken(token: string | undefined): Promise<SessionClaims | null> {
   const secret = signingSecret();
-  if (!secret || !token) return false;
+  if (!secret || !token) return null;
   const parts = token.split(".");
-  if (parts.length !== 2) return false;
+  if (parts.length !== 2) return null;
   const [body, signature] = parts;
   const expected = sign(body, secret);
-  if (!equalText(signature, expected)) return false;
+  if (!equalText(signature, expected)) return null;
 
   try {
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as {
       sub?: unknown;
+      role?: unknown;
+      name?: unknown;
       v?: unknown;
       exp?: unknown;
     };
-    if (payload.sub !== "admin" || typeof payload.exp !== "number" || payload.exp <= Date.now()) return false;
+    if (
+      (payload.role !== "ADMIN" && payload.role !== "REVIEWER") ||
+      payload.sub !== payload.role.toLowerCase() ||
+      typeof payload.name !== "string" ||
+      !payload.name.trim() ||
+      typeof payload.exp !== "number" ||
+      payload.exp <= Date.now()
+    ) {
+      return null;
+    }
     const config = await getAdminAuthConfig();
-    return payload.v === config.sessionVersion;
+    return payload.v === config.sessionVersion
+      ? { role: payload.role, name: payload.name }
+      : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-export async function hasAdminSession(): Promise<boolean> {
+export async function getSession(): Promise<SessionClaims | null> {
   const store = await cookies();
   return verifySessionToken(store.get(SESSION_COOKIE)?.value);
+}
+
+export async function hasAdminSession(): Promise<boolean> {
+  return (await getSession())?.role === "ADMIN";
 }
 
 /** Throws AuthError (401) when used in an owner API route. */
@@ -124,8 +170,19 @@ export async function requireAdmin(): Promise<void> {
   if (!(await hasAdminSession())) throw new AuthError();
 }
 
-export async function setAdminSessionCookie(response: NextResponse): Promise<void> {
-  const token = await createSessionToken();
+/** Throws AuthError (401) unless the session belongs to an admin or reviewer. */
+export async function requireReviewerOrAdmin(): Promise<SessionClaims> {
+  const session = await getSession();
+  if (!session) throw new AuthError("Sign-in required.");
+  return session;
+}
+
+export async function setSessionCookie(
+  response: NextResponse,
+  role: SessionRole,
+  name = defaultSessionName(role),
+): Promise<void> {
+  const token = await createSessionToken(role, name);
   response.cookies.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -133,6 +190,10 @@ export async function setAdminSessionCookie(response: NextResponse): Promise<voi
     path: "/",
     maxAge: Math.floor(SESSION_TTL_MS / 1000),
   });
+}
+
+export async function setAdminSessionCookie(response: NextResponse): Promise<void> {
+  await setSessionCookie(response, "ADMIN");
 }
 
 export function clearAdminSessionCookie(response: NextResponse): void {

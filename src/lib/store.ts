@@ -17,6 +17,7 @@ import {
   todayDhaka,
 } from "./date";
 import { createSeedDatabase, type Database } from "./seed";
+import { getMongoDb } from "./mongodb";
 import { ENTRY_REACTION_OPTIONS } from "./types";
 import type {
   ActivityItem,
@@ -321,6 +322,16 @@ function rollDatabase(db: Database, today: string): boolean {
 }
 
 async function persist(db: Database): Promise<void> {
+  if (process.env.MONGODB_URI) {
+    const mongoDb = await getMongoDb();
+    await mongoDb.collection<{ _id: string; data: unknown }>("state").updateOne(
+      { _id: "workspace" },
+      { $set: { data: db } },
+      { upsert: true },
+    );
+    return;
+  }
+
   await fs.mkdir(DATA_DIR, { recursive: true });
   await fs.writeFile(TMP_PATH, JSON.stringify(db, null, 2), "utf8");
   await fs.rename(TMP_PATH, DB_PATH);
@@ -328,12 +339,20 @@ async function persist(db: Database): Promise<void> {
 
 async function loadDatabase(): Promise<Database> {
   let db: Database | null = null;
-  try {
-    const raw = await fs.readFile(DB_PATH, "utf8");
-    const parsed: unknown = JSON.parse(raw);
-    if (isDatabase(parsed)) db = parsed;
-  } catch {
-    db = null;
+  if (process.env.MONGODB_URI) {
+    const mongoDb = await getMongoDb();
+    const document = await mongoDb
+      .collection<{ _id: string; data: unknown }>("state")
+      .findOne({ _id: "workspace" });
+    if (document && isDatabase(document.data)) db = document.data;
+  } else {
+    try {
+      const raw = await fs.readFile(DB_PATH, "utf8");
+      const parsed: unknown = JSON.parse(raw);
+      if (isDatabase(parsed)) db = parsed;
+    } catch {
+      db = null;
+    }
   }
 
   const now = new Date();
@@ -783,19 +802,41 @@ export async function addAssignedProject(
     const subscriber = db.subscribers.find((item) => item.token === token && !item.revokedAt);
     if (!subscriber) throw new StoreError(403, "This reviewer link is no longer active.");
 
-    const project: AssignedProject = {
-      id: `proj_${randomUUID().replace(/-/g, "").slice(0, 12)}`,
-      title: input.title,
-      ...(input.description ? { description: input.description } : {}),
-      ...(input.priority ? { priority: input.priority } : {}),
-      status: "PENDING",
-      assignedBy: subscriber.name,
-      createdAt: new Date().toISOString(),
-    };
-    db.assignedProjects.unshift(project);
+    const project = createAssignedProject(db, subscriber.name, input);
     await persist(db);
     return project;
   });
+}
+
+export async function addAssignedProjectForReviewer(
+  reviewerName: string,
+  input: { title: string; description?: string; priority?: AssignedProjectPriority },
+): Promise<AssignedProject> {
+  return enqueue(async () => {
+    const db = await loadDatabase();
+    const project = createAssignedProject(db, reviewerName, input);
+    await persist(db);
+    return project;
+  });
+}
+
+function createAssignedProject(
+  db: Database,
+  reviewerName: string,
+  input: { title: string; description?: string; priority?: AssignedProjectPriority },
+): AssignedProject {
+  db.assignedProjects = db.assignedProjects ?? [];
+  const project: AssignedProject = {
+    id: `proj_${randomUUID().replace(/-/g, "").slice(0, 12)}`,
+    title: input.title,
+    ...(input.description ? { description: input.description } : {}),
+    ...(input.priority ? { priority: input.priority } : {}),
+    status: "PENDING",
+    assignedBy: reviewerName,
+    createdAt: new Date().toISOString(),
+  };
+  db.assignedProjects.unshift(project);
+  return project;
 }
 
 export async function updateAssignedProjectStatus(
@@ -838,6 +879,30 @@ export async function getReviewerState(token: string): Promise<ReviewerWorkspace
   });
 }
 
+export async function getReviewerStateForSession(name: string): Promise<ReviewerWorkspaceState> {
+  return enqueue(async () => {
+    const db = await loadDatabase();
+    const subscriber = db.subscribers.find((item) => item.name === name && !item.revokedAt);
+    const now = new Date();
+    db.lastReviewedAt = now.toISOString();
+    db.lastReviewedBy = name;
+    await persist(db);
+    return {
+      checkIns: sortCheckIns(db.checkIns),
+      todos: db.todos,
+      assignedProjects: db.assignedProjects ?? [],
+      adminName: ADMIN_NAME,
+      reviewer: {
+        id: subscriber?.id ?? "session-reviewer",
+        name,
+        role: subscriber?.role ?? "Boss",
+      },
+      today: todayDhaka(now),
+      serverNow: now.toISOString(),
+    };
+  });
+}
+
 export async function toggleEntryReaction(
   checkInId: string,
   entryId: string,
@@ -867,10 +932,14 @@ export async function toggleEntryReaction(
   });
 }
 
-export async function respondAsReviewer(token: string, request: ReviewRespondRequest): Promise<ReviewRespondResponse> {
+export async function respondAsReviewer(
+  token: string,
+  request: ReviewRespondRequest,
+  authenticatedReviewer?: Pick<Subscriber, "id" | "name" | "role">,
+): Promise<ReviewRespondResponse> {
   return enqueue(async () => {
     const db = await loadDatabase();
-    const subscriber = db.subscribers.find((item) => item.token === token && !item.revokedAt);
+    const subscriber = db.subscribers.find((item) => item.token === token && !item.revokedAt) ?? authenticatedReviewer;
     if (!subscriber) throw new StoreError(403, "This reviewer link is no longer active.");
 
     const index = db.checkIns.findIndex((checkIn) => checkIn.id === request.checkInId);

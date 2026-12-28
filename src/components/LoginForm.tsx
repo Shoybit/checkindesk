@@ -9,7 +9,7 @@ import { Logo } from "./ui/Logo";
 import { Button } from "./ui/Button";
 import { FieldError, Input, labelClass } from "./ui/Field";
 
-/** Minimal owner sign-in screen — phone number + password only. */
+/** Shared admin and reviewer sign-in screen — phone number + password only. */
 export function LoginForm() {
   const router = useRouter();
   const [phone, setPhone] = useState("");
@@ -27,11 +27,11 @@ export function LoginForm() {
     }
     setSubmitting(true);
     try {
-      await apiFetch<{ ok: true }>("/api/auth/login", {
+      const data = await apiFetch<{ ok: true; redirectTo?: string }>("/api/auth/login", {
         method: "POST",
         body: { phone: phone.trim(), password },
       });
-      router.replace("/");
+      router.replace(data.redirectTo || "/");
       router.refresh();
     } catch (caught) {
       setError(errorMessage(caught));
@@ -48,9 +48,9 @@ export function LoginForm() {
       <div className="relative w-full max-w-[390px] animate-fade-in rounded-2xl border border-line bg-surface p-6 shadow-[0_32px_90px_-40px_rgba(0,0,0,0.95)] sm:p-7">
         <div className="flex flex-col items-center text-center">
           <Logo />
-          <h1 className="mt-5 text-base font-semibold tracking-tight text-zinc-50">Admin sign in</h1>
+          <h1 className="mt-5 text-base font-semibold tracking-tight text-zinc-50">Sign in to CheckInDesk</h1>
           <p className="mt-1 text-xs leading-relaxed text-zinc-500">
-            Enter your phone number and password to open your CheckInDesk workspace.
+            Use your admin or reviewer phone number and password to continue.
           </p>
         </div>
 
@@ -126,7 +126,7 @@ export function LoginForm() {
         </form>
 
         <p className="mt-6 text-center font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-600">
-          CheckInDesk · Owner access
+          CheckInDesk · Workspace access
         </p>
       </div>
     </main>
