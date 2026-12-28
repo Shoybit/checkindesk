@@ -10,6 +10,7 @@ import { useNow } from "@/lib/hooks";
 import { collectMeetingLog, collectMeetings } from "@/lib/meetings";
 import type {
   ActivityItem,
+  AssignedProjectStatus,
   CheckIn,
   SaveCheckInPayload,
   SaveCheckInResponse,
@@ -193,6 +194,7 @@ export function OwnerWorkspace() {
         setComposerOpen(false);
         setEditingId(null);
       }
+
       if (selectedDate === target.date) setSelectedDate(null);
       setDeleteTarget(null);
       toast({
@@ -204,6 +206,32 @@ export function OwnerWorkspace() {
       toast({ variant: "error", title: "Couldn't delete check-in", description: errorMessage(error) });
     } finally {
       setDeleting(false);
+    }
+  }
+
+  async function handleAssignedProjectStatus(id: string, status: AssignedProjectStatus) {
+    try {
+      const result = await apiFetch<{ project: { id: string; status: AssignedProjectStatus } }>(
+        `/api/projects/${encodeURIComponent(id)}`,
+        { method: "PATCH", body: { status } },
+      );
+      setState((previous) =>
+        previous
+          ? {
+              ...previous,
+              assignedProjects: (previous.assignedProjects ?? []).map((project) =>
+                project.id === id ? { ...project, status: result.project.status } : project,
+              ),
+            }
+          : previous,
+      );
+      toast({
+        variant: "success",
+        title: status === "DONE" ? "Project completed" : "Project accepted",
+        description: `The assigned project is marked ${status.toLowerCase()}.`,
+      });
+    } catch (error) {
+      toast({ variant: "error", title: "Couldn't update project", description: errorMessage(error) });
     }
   }
 
@@ -349,6 +377,7 @@ export function OwnerWorkspace() {
               }}
               checkInCount={checkIns.length}
               meetingCount={meetingCount}
+              assignedCount={(state.assignedProjects ?? []).length}
               pendingCount={pendingApprovals}
             />
             <MobileTabs
@@ -392,7 +421,76 @@ export function OwnerWorkspace() {
           <>
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
               <div className={cn("min-w-0 space-y-5 lg:col-span-8", mobileTab !== "feed" && "hidden lg:block")}>
-                {workspaceTab === "meetings" ? (
+                {workspaceTab === "assigned" ? (
+                  <section className="rounded-xl border border-line bg-surface p-5" aria-labelledby="owner-assigned-heading">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <h2 id="owner-assigned-heading" className="text-sm font-semibold text-zinc-100">
+                          Assigned Projects
+                        </h2>
+                        <p className="mt-1 text-[11px] text-zinc-500">Submitted by Saifur Rana</p>
+                      </div>
+                      <span className="rounded-full border border-indigo-500/25 bg-indigo-500/10 px-2 py-1 text-[10px] font-semibold text-indigo-200">
+                        {(state.assignedProjects ?? []).length}
+                      </span>
+                    </div>
+                    {(state.assignedProjects ?? []).length ? (
+                      <div className="mt-4 divide-y divide-white/5">
+                        {(state.assignedProjects ?? []).map((project) => (
+                          <article key={project.id} className="py-4 first:pt-0 last:pb-0">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h3 className="text-[13px] font-semibold text-zinc-100">{project.title}</h3>
+                                  {project.priority ? (
+                                    <span className="rounded-full border border-line px-1.5 py-0.5 text-[9px] font-semibold text-zinc-400">
+                                      {project.priority}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                {project.description ? (
+                                  <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">{project.description}</p>
+                                ) : null}
+                                <p className="mt-2 text-[10px] text-zinc-600">
+                                  {project.assignedBy} · {formatDateMedium(project.createdAt.slice(0, 10))}
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                {project.status !== "DONE" ? (
+                                  <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled={project.status === "ACCEPTED"}
+                                    onClick={() => handleAssignedProjectStatus(project.id, "ACCEPTED")}
+                                  >
+                                    Accept
+                                  </Button>
+                                ) : null}
+                                {project.status !== "DONE" ? (
+                                  <Button
+                                    variant="success"
+                                    size="sm"
+                                    onClick={() => handleAssignedProjectStatus(project.id, "DONE")}
+                                  >
+                                    Done
+                                  </Button>
+                                ) : (
+                                  <span className="rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-300">
+                                    DONE
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-4 rounded-lg border border-dashed border-line-2 px-3 py-8 text-center text-xs text-zinc-500">
+                        No reviewer-assigned projects yet.
+                      </p>
+                    )}
+                  </section>
+                ) : workspaceTab === "meetings" ? (
                   <MeetingsLog
                     checkIns={checkIns}
                     now={now}

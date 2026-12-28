@@ -1,13 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CalendarDays, CalendarRange, CloudOff, History, Link2Off, RefreshCw, ShieldAlert } from "lucide-react";
+import type { FormEvent } from "react";
+import { BriefcaseBusiness, CalendarDays, CalendarRange, CloudOff, History, Link2Off, Plus, RefreshCw, ShieldAlert, X } from "lucide-react";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { MobileTabs, type MobileTab } from "@/components/layout/MobileTabs";
 import { ApiError, apiFetch, errorMessage } from "@/lib/client";
 import { todayDhaka } from "@/lib/date";
 import { useNow } from "@/lib/hooks";
-import type { CheckIn, ReviewRespondResponse, ReviewerWorkspaceState } from "@/lib/types";
+import type {
+  AssignedProject,
+  AssignedProjectPriority,
+  CheckIn,
+  ReviewRespondResponse,
+  ReviewerWorkspaceState,
+} from "@/lib/types";
 import { cn, needsReview } from "@/lib/utils";
 import { CheckInFeed } from "./CheckInFeed";
 import { FocusTodoCard } from "./FocusTodoCard";
@@ -16,6 +23,7 @@ import { MiniCalendar } from "./MiniCalendar";
 import { NextMeetingCard } from "./NextMeetingCard";
 import { ReviewerActionBar } from "./ReviewerActionBar";
 import { Button } from "./ui/Button";
+import { useToast } from "./ui/Toast";
 import { WorkspaceSkeleton } from "./WorkspaceSkeleton";
 
 type LoadStatus = "loading" | "ready" | "invalid" | "error";
@@ -27,6 +35,7 @@ type ReviewerTab = "today" | "history" | "meetings";
  * drawer — only the sticky three-action review bar remains.
  */
 export function ReviewerView({ token }: { token: string }) {
+  const toast = useToast();
   const [status, setStatus] = useState<LoadStatus>("loading");
   const [data, setData] = useState<ReviewerWorkspaceState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +44,11 @@ export function ReviewerView({ token }: { token: string }) {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ReviewerTab>("today");
   const [mobileTab, setMobileTab] = useState<MobileTab>("feed");
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [projectTitle, setProjectTitle] = useState("");
+  const [projectDescription, setProjectDescription] = useState("");
+  const [projectPriority, setProjectPriority] = useState<AssignedProjectPriority>("MEDIUM");
+  const [projectSubmitting, setProjectSubmitting] = useState(false);
   const ticker = useNow(15_000);
 
   useEffect(() => {
@@ -108,6 +122,47 @@ export function ReviewerView({ token }: { token: string }) {
     setStatus("loading");
     setError(null);
     setRetryToken((value) => value + 1);
+  }
+
+  async function handleAssignProject(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const title = projectTitle.trim();
+    if (!title || projectSubmitting) return;
+    setProjectSubmitting(true);
+    try {
+      const result = await apiFetch<{ project: AssignedProject }>(
+        `/api/sync/${encodeURIComponent(token)}/projects`,
+        {
+          method: "POST",
+          body: {
+            title,
+            description: projectDescription.trim(),
+            priority: projectPriority,
+          },
+        },
+      );
+      setData((previous) =>
+        previous
+          ? {
+              ...previous,
+              assignedProjects: [result.project, ...previous.assignedProjects],
+            }
+          : previous,
+      );
+      setProjectTitle("");
+      setProjectDescription("");
+      setProjectPriority("MEDIUM");
+      setAssignOpen(false);
+      toast({
+        variant: "success",
+        title: "Project assigned",
+        description: `${result.project.title} is now visible to Shoyaib.`,
+      });
+    } catch (caught) {
+      toast({ variant: "error", title: "Couldn't assign project", description: errorMessage(caught) });
+    } finally {
+      setProjectSubmitting(false);
+    }
   }
 
   return (
@@ -240,6 +295,53 @@ export function ReviewerView({ token }: { token: string }) {
                   ))}
                 </div>
 
+                <section className="rounded-xl border border-line bg-surface p-4" aria-labelledby="assigned-projects-heading">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h2 id="assigned-projects-heading" className="text-sm font-semibold text-zinc-100">
+                        Assigned Projects
+                      </h2>
+                      <p className="mt-0.5 text-[11px] text-zinc-500">Project briefs shared with Shoyaib.</p>
+                    </div>
+                    <Button variant="secondary" size="sm" onClick={() => setAssignOpen(true)}>
+                      <Plus className="size-3.5" />
+                      Assign a Project
+                    </Button>
+                  </div>
+                  {data.assignedProjects.length ? (
+                    <div className="mt-3 divide-y divide-white/5">
+                      {data.assignedProjects.map((project) => (
+                        <article key={project.id} className="py-3 first:pt-1 last:pb-0">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <h3 className="text-[13px] font-medium text-zinc-200">{project.title}</h3>
+                              {project.description ? (
+                                <p className="mt-1 text-xs leading-relaxed text-zinc-500">{project.description}</p>
+                              ) : null}
+                            </div>
+                            <span
+                              className={cn(
+                                "rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                                project.status === "DONE"
+                                  ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
+                                  : project.status === "ACCEPTED"
+                                    ? "border-sky-500/25 bg-sky-500/10 text-sky-300"
+                                    : "border-amber-500/25 bg-amber-500/10 text-amber-300",
+                              )}
+                            >
+                              {project.status}
+                            </span>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-3 rounded-lg border border-dashed border-line-2 px-3 py-4 text-center text-xs text-zinc-500">
+                      No assigned projects yet.
+                    </p>
+                  )}
+                </section>
+
                 <div id="reviewer-tabpanel" role="tabpanel" aria-labelledby={`reviewer-tab-${activeTab}`}>
                   {activeTab === "meetings" ? (
                     <MeetingsLog checkIns={checkIns} now={now} adminName={data.adminName} mode="reviewer" />
@@ -282,6 +384,20 @@ export function ReviewerView({ token }: { token: string }) {
               aria-label="Calendar and meeting"
               className={cn("min-w-0 space-y-4 lg:col-span-4", mobileTab !== "calendar" && "hidden lg:block")}
             >
+              {!latest ? (
+                <section className="rounded-xl border border-line bg-surface p-5">
+                  <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-indigo-300">
+                    Calendar &amp; Meeting Request
+                  </h2>
+                  <p className="mt-2 text-xs leading-relaxed text-zinc-500">
+                    Meeting requests are available when there is a check-in for Shoyaib to review.
+                  </p>
+                  <Button variant="secondary" size="sm" className="mt-3 w-full" disabled>
+                    <CalendarDays className="size-3.5" />
+                    Request Meeting
+                  </Button>
+                </section>
+              ) : null}
               <NextMeetingCard checkIns={checkIns} now={now} today={data.today} mode="reviewer" />
               <MiniCalendar
                 today={data.today}
@@ -290,6 +406,86 @@ export function ReviewerView({ token }: { token: string }) {
                 onSelectDate={handleSelectDate}
               />
             </aside>
+          </div>
+        ) : null}
+
+        {assignOpen ? (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" role="presentation">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="assign-project-title"
+              className="w-full max-w-md rounded-xl border border-line-strong bg-elevated p-5 shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <BriefcaseBusiness className="size-4 text-indigo-300" />
+                  <h2 id="assign-project-title" className="text-sm font-semibold text-zinc-100">
+                    Assign a Project
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAssignOpen(false)}
+                  aria-label="Close assign project dialog"
+                  className="inline-flex size-8 items-center justify-center rounded-lg text-zinc-500 hover:bg-white/5 hover:text-zinc-100"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+              <form onSubmit={handleAssignProject} className="mt-4 space-y-3">
+                <div>
+                  <label htmlFor="assigned-project-title" className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                    Title
+                  </label>
+                  <input
+                    id="assigned-project-title"
+                    value={projectTitle}
+                    onChange={(event) => setProjectTitle(event.target.value)}
+                    maxLength={120}
+                    required
+                    autoFocus
+                    placeholder="Project or task title"
+                    className="h-10 w-full rounded-lg border border-line bg-canvas px-3 text-sm text-zinc-100 outline-none focus:border-indigo-400/50"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="assigned-project-description" className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                    Short note <span className="normal-case tracking-normal text-zinc-600">(optional)</span>
+                  </label>
+                  <textarea
+                    id="assigned-project-description"
+                    value={projectDescription}
+                    onChange={(event) => setProjectDescription(event.target.value)}
+                    maxLength={500}
+                    rows={3}
+                    placeholder="Brief, links, or expected outcome"
+                    className="w-full resize-none rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-zinc-100 outline-none focus:border-indigo-400/50"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="assigned-project-priority" className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                    Priority
+                  </label>
+                  <select
+                    id="assigned-project-priority"
+                    value={projectPriority}
+                    onChange={(event) => setProjectPriority(event.target.value as AssignedProjectPriority)}
+                    className="h-10 w-full rounded-lg border border-line bg-canvas px-3 text-sm text-zinc-100 outline-none focus:border-indigo-400/50"
+                  >
+                    <option value="LOW">Low</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="HIGH">High</option>
+                  </select>
+                </div>
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button variant="ghost" size="sm" onClick={() => setAssignOpen(false)}>Cancel</Button>
+                  <Button variant="primary" size="sm" type="submit" disabled={projectSubmitting || !projectTitle.trim()}>
+                    {projectSubmitting ? "Assigning…" : "Assign Project"}
+                  </Button>
+                </div>
+              </form>
+            </div>
           </div>
         ) : null}
       </main>

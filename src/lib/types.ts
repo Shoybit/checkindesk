@@ -155,6 +155,19 @@ export interface Subscriber {
   revokedAt?: string | null;
 }
 
+export type AssignedProjectPriority = "LOW" | "MEDIUM" | "HIGH";
+export type AssignedProjectStatus = "PENDING" | "ACCEPTED" | "DONE";
+
+export interface AssignedProject {
+  id: string;
+  title: string;
+  description?: string;
+  priority?: AssignedProjectPriority;
+  status: AssignedProjectStatus;
+  assignedBy: string;
+  createdAt: string;
+}
+
 export type FocusCategory = "RESEARCH" | "DOCS" | "LEARNING" | "CODING" | "REVIEW";
 
 export interface FocusTodo {
@@ -183,6 +196,7 @@ export interface WorkspaceState {
   subscribers: Subscriber[];
   activity: ActivityItem[];
   todos: FocusTodo[];
+  assignedProjects: AssignedProject[];
   adminName: string;
   lastReviewedAt?: string;
   lastReviewedBy?: string;
@@ -199,6 +213,7 @@ export interface WorkspaceState {
 export interface ReviewerWorkspaceState {
   checkIns: CheckIn[];
   todos: FocusTodo[];
+  assignedProjects: AssignedProject[];
   adminName: string;
   reviewer: Pick<Subscriber, "id" | "name" | "role">;
   today: string;

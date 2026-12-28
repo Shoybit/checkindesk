@@ -1,15 +1,16 @@
 "use client";
 
-import { CalendarRange, Layers3, Sun } from "lucide-react";
+import { BriefcaseBusiness, CalendarRange, Layers3, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type WorkspaceTab = "today" | "all" | "meetings";
+export type WorkspaceTab = "today" | "all" | "meetings" | "assigned";
 
 interface WorkspaceTabsProps {
   tab: WorkspaceTab;
   onChange: (tab: WorkspaceTab) => void;
   checkInCount: number;
   meetingCount: number;
+  assignedCount?: number;
   pendingCount?: number;
 }
 
@@ -17,20 +18,35 @@ const TABS: Array<{ value: WorkspaceTab; label: string; icon: typeof Sun }> = [
   { value: "today", label: "Today", icon: Sun },
   { value: "all", label: "All", icon: Layers3 },
   { value: "meetings", label: "Meetings", icon: CalendarRange },
+  { value: "assigned", label: "Assigned", icon: BriefcaseBusiness },
 ];
 
 /** Primary owner workspace tabs: Today | All | Meetings. */
-export function WorkspaceTabs({ tab, onChange, checkInCount, meetingCount, pendingCount = 0 }: WorkspaceTabsProps) {
+export function WorkspaceTabs({
+  tab,
+  onChange,
+  checkInCount,
+  meetingCount,
+  assignedCount = 0,
+  pendingCount = 0,
+}: WorkspaceTabsProps) {
   return (
     <div
       role="tablist"
       aria-label="Workspace view"
-      className="mb-5 grid w-full grid-cols-3 gap-1 rounded-xl border border-line bg-surface p-1 sm:inline-flex sm:w-auto sm:items-center"
+      className="mb-5 grid w-full grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1 sm:inline-flex sm:w-auto sm:items-center"
     >
       {TABS.map((item) => {
         const selected = tab === item.value;
         const Icon = item.icon;
-        const count = item.value === "all" ? checkInCount : item.value === "meetings" ? meetingCount : undefined;
+        const count =
+          item.value === "all"
+            ? checkInCount
+            : item.value === "meetings"
+              ? meetingCount
+              : item.value === "assigned"
+                ? assignedCount
+                : undefined;
         return (
           <button
             key={item.value}

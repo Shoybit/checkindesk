@@ -1,5 +1,13 @@
 import { addDays, defaultMeetingSlot, formatDateMedium, toDhakaInstant, todayDhaka } from "./date";
-import type { ActivityItem, CheckIn, CheckInEntry, FocusTodo, NoteItem, Subscriber } from "./types";
+import type {
+  ActivityItem,
+  AssignedProject,
+  CheckIn,
+  CheckInEntry,
+  FocusTodo,
+  NoteItem,
+  Subscriber,
+} from "./types";
 
 export interface Database {
   /** Dhaka date the demo workspace was last seeded/rolled for. */
@@ -8,6 +16,7 @@ export interface Database {
   subscribers: Subscriber[];
   activity: ActivityItem[];
   todos: FocusTodo[];
+  assignedProjects?: AssignedProject[];
   lastReviewedAt?: string;
   lastReviewedBy?: string;
   /** scrypt password hash saved via Admin Settings; overrides ADMIN_PASSWORD in .env. */

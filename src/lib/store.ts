@@ -22,6 +22,9 @@ import type {
   ActivityItem,
   AdminRescheduleRequest,
   AdminRescheduleResponse,
+  AssignedProject,
+  AssignedProjectPriority,
+  AssignedProjectStatus,
   CheckIn,
   CheckInEntry,
   EntryReaction,
@@ -141,6 +144,10 @@ function makeHistory(
  */
 function migrateDatabase(db: Database): boolean {
   let changed = false;
+  if (!Array.isArray(db.assignedProjects)) {
+    db.assignedProjects = [];
+    changed = true;
+  }
   db.checkIns = db.checkIns.map((checkIn) => {
     let next = checkIn;
     let entriesChanged = false;
@@ -339,6 +346,7 @@ async function loadDatabase(): Promise<Database> {
   const needsTodosMigration = !Array.isArray(db.todos);
   db.todos = db.todos ?? [];
   if (!Array.isArray(db.todos)) db.todos = [];
+  if (!Array.isArray(db.assignedProjects)) db.assignedProjects = [];
   const migrated = migrateDatabase(db);
   const rolled = rollDatabase(db, todayDhaka(now));
   if (needsTodosMigration || migrated || rolled) {
@@ -437,6 +445,7 @@ export async function getWorkspaceState(): Promise<WorkspaceState> {
       subscribers: sortSubscribers(db.subscribers),
       activity: db.activity,
       todos: db.todos,
+      assignedProjects: db.assignedProjects ?? [],
       adminName: ADMIN_NAME,
       lastReviewedAt: db.lastReviewedAt,
       lastReviewedBy: db.lastReviewedBy,
@@ -764,6 +773,46 @@ export async function setSubscriberRevoked(id: string, revoked: boolean): Promis
   });
 }
 
+export async function addAssignedProject(
+  token: string,
+  input: { title: string; description?: string; priority?: AssignedProjectPriority },
+): Promise<AssignedProject> {
+  return enqueue(async () => {
+    const db = await loadDatabase();
+    db.assignedProjects = db.assignedProjects ?? [];
+    const subscriber = db.subscribers.find((item) => item.token === token && !item.revokedAt);
+    if (!subscriber) throw new StoreError(403, "This reviewer link is no longer active.");
+
+    const project: AssignedProject = {
+      id: `proj_${randomUUID().replace(/-/g, "").slice(0, 12)}`,
+      title: input.title,
+      ...(input.description ? { description: input.description } : {}),
+      ...(input.priority ? { priority: input.priority } : {}),
+      status: "PENDING",
+      assignedBy: subscriber.name,
+      createdAt: new Date().toISOString(),
+    };
+    db.assignedProjects.unshift(project);
+    await persist(db);
+    return project;
+  });
+}
+
+export async function updateAssignedProjectStatus(
+  id: string,
+  status: AssignedProjectStatus,
+): Promise<AssignedProject> {
+  return enqueue(async () => {
+    const db = await loadDatabase();
+    db.assignedProjects = db.assignedProjects ?? [];
+    const project = db.assignedProjects.find((item) => item.id === id);
+    if (!project) throw new StoreError(404, "That assigned project no longer exists.");
+    project.status = status;
+    await persist(db);
+    return project;
+  });
+}
+
 /* -------------------------------------------------------------------------- */
 /* Reviewer access & two-way approval                                          */
 /* -------------------------------------------------------------------------- */
@@ -780,6 +829,7 @@ export async function getReviewerState(token: string): Promise<ReviewerWorkspace
     return {
       checkIns: sortCheckIns(db.checkIns),
       todos: db.todos,
+      assignedProjects: db.assignedProjects ?? [],
       adminName: ADMIN_NAME,
       reviewer: { id: subscriber.id, name: subscriber.name, role: subscriber.role },
       today: todayDhaka(now),
