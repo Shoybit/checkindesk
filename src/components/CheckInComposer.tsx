@@ -22,11 +22,12 @@ import {
 import { Button } from "@/components/ui/Button";
 import { FieldError, Input, Select, labelClass } from "@/components/ui/Field";
 import { defaultMeetingSlot, formatDateLong, formatDateMedium, formatDuration, normalizeDateKey } from "@/lib/date";
-import { findOverlap, type MeetingSlot } from "@/lib/meetings";
+import { findExactTimeConflict, findOverlap, type MeetingSlot } from "@/lib/meetings";
 import { DURATION_OPTIONS, ENTRY_STATUS_META, ENTRY_STATUS_ORDER } from "@/lib/status";
 import type { CheckIn, CheckInEntryInput, EntryStatus, MeetingType, SaveCheckInPayload } from "@/lib/types";
 import { averageProgress, cn, normalizeUrl, uid } from "@/lib/utils";
 import { MAX_ENTRIES } from "@/lib/validation";
+import { MeetingDatePreview } from "./MeetingDatePreview";
 
 interface CheckInComposerProps {
   open: boolean;
@@ -242,6 +243,10 @@ function ComposerForm({
           targetId,
         )
       : undefined;
+  const exactConflict =
+    meeting.enabled && meeting.date && meeting.time
+      ? findExactTimeConflict(allMeetings, meeting.date, meeting.time, targetId)
+      : undefined;
 
   function clearError(key: string) {
     setErrors((previous) => {
@@ -335,6 +340,10 @@ function ComposerForm({
     if (submitting) return;
 
     const nextErrors = validateDraft();
+    if (exactConflict) {
+      setErrors(nextErrors);
+      return;
+    }
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       window.requestAnimationFrame(() => {
@@ -821,6 +830,7 @@ function ComposerForm({
                   <Input
                     id="meeting-date"
                     type="date"
+                    onClick={(event) => event.currentTarget.showPicker?.()}
                     value={meeting.date}
                     onChange={(event) => {
                       setMeeting((previous) => ({ ...previous, date: event.target.value }));
@@ -828,7 +838,7 @@ function ComposerForm({
                     }}
                     aria-invalid={Boolean(errors["meeting-date"])}
                     aria-describedby={errors["meeting-date"] ? "err-meeting-date" : undefined}
-                    className="bg-canvas/80"
+                    className="cursor-pointer bg-canvas/80 [color-scheme:dark]"
                   />
                   {fieldError("meeting-date")}
                 </div>
@@ -840,6 +850,7 @@ function ComposerForm({
                     id="meeting-time"
                     type="time"
                     step={300}
+                    onClick={(event) => event.currentTarget.showPicker?.()}
                     value={meeting.time}
                     onChange={(event) => {
                       setMeeting((previous) => ({ ...previous, time: event.target.value }));
@@ -847,7 +858,7 @@ function ComposerForm({
                     }}
                     aria-invalid={Boolean(errors["meeting-time"])}
                     aria-describedby={errors["meeting-time"] ? "err-meeting-time" : undefined}
-                    className="bg-canvas/80"
+                    className="cursor-pointer bg-canvas/80 [color-scheme:dark]"
                   />
                   {fieldError("meeting-time")}
                 </div>
@@ -871,6 +882,13 @@ function ComposerForm({
                   </Select>
                 </div>
               </div>
+
+              <MeetingDatePreview
+                slots={allMeetings}
+                date={meeting.date}
+                time={meeting.time}
+                excludeCheckInId={targetId}
+              />
 
               <div>
                 <label htmlFor="meeting-agenda" className={labelClass}>
@@ -948,7 +966,7 @@ function ComposerForm({
                 </div>
               )}
 
-              {conflict ? (
+              {conflict && !exactConflict ? (
                 <div
                   role="status"
                   className="flex animate-fade-in items-start gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/[0.07] px-3 py-2.5 text-xs leading-relaxed text-amber-200"
@@ -980,7 +998,7 @@ function ComposerForm({
           <Button type="button" variant="ghost" size="md" onClick={onClose} disabled={submitting}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" size="md" disabled={submitting} className="min-w-35">
+          <Button type="submit" variant="primary" size="md" disabled={submitting || Boolean(exactConflict)} className="min-w-35">
             {submitting ? (
               <Loader2 className="size-3.5 animate-spin" aria-hidden />
             ) : (

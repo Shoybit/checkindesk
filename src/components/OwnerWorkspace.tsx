@@ -530,6 +530,7 @@ export function OwnerWorkspace() {
 
                     <CheckInFeed
                       checkIns={visibleCheckIns}
+                      allCheckIns={checkIns}
                       totalCount={checkIns.length}
                       today={today}
                       selectedDate={selectedDate}

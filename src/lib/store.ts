@@ -18,6 +18,7 @@ import {
 } from "./date";
 import { createSeedDatabase, type Database } from "./seed";
 import { getMongoDb } from "./mongodb";
+import { collectMeetings, findExactTimeConflict } from "./meetings";
 import { ENTRY_REACTION_OPTIONS } from "./types";
 import type {
   ActivityItem,
@@ -548,6 +549,18 @@ export async function saveCheckIn(request: SaveCheckInRequest): Promise<SaveChec
       throw new StoreError(409, `A check-in already exists for ${formatDateMedium(normalizedDate)}.`);
     }
 
+    if (
+      request.meeting &&
+      findExactTimeConflict(
+        collectMeetings(db.checkIns),
+        request.meeting.date,
+        request.meeting.time,
+        existing?.id,
+      )
+    ) {
+      throw new StoreError(409, "This time slot is already booked.");
+    }
+
     const previousEntries = new Map((existing?.entries ?? []).map((entry) => [entry.id, entry]));
     const entries: CheckInEntry[] = request.entries.map((entry) => {
       const id = entry.id && previousEntries.has(entry.id)
@@ -971,6 +984,9 @@ export async function respondAsReviewer(
         // Reviewer accepts the admin's counter-proposal: move the single active date.
         const newDate = isoToDhakaDate(pendingRequest.requestedAt);
         const newTime = isoToDhakaTime(pendingRequest.requestedAt);
+        if (findExactTimeConflict(collectMeetings(db.checkIns), newDate, newTime, checkIn.id)) {
+          throw new StoreError(409, "This time slot is already booked.");
+        }
         const history = [
           ...(meeting?.history ?? []),
           makeHistory(
@@ -1061,6 +1077,9 @@ export async function respondAsReviewer(
       }
       if (toDhakaInstant(suggestedDate, suggestedTime).getTime() <= now.getTime()) {
         throw new StoreError(400, "Pick a time in the future (Asia/Dhaka).");
+      }
+      if (findExactTimeConflict(collectMeetings(db.checkIns), suggestedDate, suggestedTime, checkIn.id)) {
+        throw new StoreError(409, "This time slot is already booked.");
       }
       const requestedAt = toDhakaInstant(suggestedDate, suggestedTime).toISOString();
       const meetingType = request.meetingType ?? meeting?.meetingType ?? "ONLINE";
@@ -1221,6 +1240,9 @@ export async function respondAsAdmin(request: AdminRescheduleRequest): Promise<A
       const confirmedAt = meeting.pendingProposedAt ?? pending.requestedAt;
       const newDate = isoToDhakaDate(confirmedAt);
       const newTime = isoToDhakaTime(confirmedAt);
+      if (findExactTimeConflict(collectMeetings(db.checkIns), newDate, newTime, checkIn.id)) {
+        throw new StoreError(409, "This time slot is already booked.");
+      }
       const history = [
         ...(meeting.history ?? []),
         makeHistory(
@@ -1324,6 +1346,9 @@ export async function respondAsAdmin(request: AdminRescheduleRequest): Promise<A
       }
       if (toDhakaInstant(suggestedDate, suggestedTime).getTime() <= now.getTime()) {
         throw new StoreError(400, "Pick a time in the future (Asia/Dhaka).");
+      }
+      if (findExactTimeConflict(collectMeetings(db.checkIns), suggestedDate, suggestedTime, checkIn.id)) {
+        throw new StoreError(409, "This time slot is already booked.");
       }
       const requestedAt = toDhakaInstant(suggestedDate, suggestedTime).toISOString();
       updatedMeeting = {

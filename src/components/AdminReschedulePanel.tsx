@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { CalendarClock, CalendarX2, Check, Clock3, Loader2, Send, X } from "lucide-react";
 import { apiFetch, errorMessage } from "@/lib/client";
+import { collectMeetings, findExactTimeConflict } from "@/lib/meetings";
 import {
   addDays,
   formatDateLong,
@@ -18,10 +19,12 @@ import type { AdminRescheduleResponse, CheckIn } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/Button";
 import { FieldError, Input, Textarea, labelClass } from "./ui/Field";
+import { MeetingDatePreview } from "./MeetingDatePreview";
 import { useToast } from "./ui/Toast";
 
 interface AdminReschedulePanelProps {
   checkIn: CheckIn;
+  allCheckIns: CheckIn[];
   now: Date;
   onUpdated: (checkIn: CheckIn) => void;
 }
@@ -29,7 +32,7 @@ interface AdminReschedulePanelProps {
 type Mode = "note" | "counter" | null;
 
 /** Owner-side alert strip for reviewer reschedule requests (approve / decline & cancel / counter). */
-export function AdminReschedulePanel({ checkIn, now, onUpdated }: AdminReschedulePanelProps) {
+export function AdminReschedulePanel({ checkIn, allCheckIns, now, onUpdated }: AdminReschedulePanelProps) {
   const toast = useToast();
   const meeting = checkIn.meeting;
   const request = meeting?.rescheduleRequest;
@@ -39,6 +42,8 @@ export function AdminReschedulePanel({ checkIn, now, onUpdated }: AdminReschedul
   const [counterDate, setCounterDate] = useState(() => addDays(todayDhaka(now), 1));
   const [counterTime, setCounterTime] = useState("11:00");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const slots = collectMeetings(allCheckIns);
+  const exactConflict = findExactTimeConflict(slots, counterDate, counterTime, checkIn.id);
 
   if (!request || request.status === "APPROVED") return null;
 
@@ -95,6 +100,7 @@ export function AdminReschedulePanel({ checkIn, now, onUpdated }: AdminReschedul
 
   function handleCounter(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (exactConflict) return;
     const next: Record<string, string> = {};
     if (!counterDate || !counterTime) next.time = "Pick a date and time.";
     else if (toDhakaInstant(counterDate, counterTime).getTime() <= now.getTime()) {
@@ -249,12 +255,13 @@ export function AdminReschedulePanel({ checkIn, now, onUpdated }: AdminReschedul
               <Input
                 id={`counter-date-${checkIn.id}`}
                 type="date"
+                onClick={(event) => event.currentTarget.showPicker?.()}
                 value={counterDate}
                 onChange={(event) => {
                   setCounterDate(event.target.value);
                   setErrors({});
                 }}
-                className="bg-canvas/80"
+                className="cursor-pointer bg-canvas/80 [color-scheme:dark]"
               />
             </div>
             <div>
@@ -265,12 +272,13 @@ export function AdminReschedulePanel({ checkIn, now, onUpdated }: AdminReschedul
                 id={`counter-time-${checkIn.id}`}
                 type="time"
                 step={300}
+                onClick={(event) => event.currentTarget.showPicker?.()}
                 value={counterTime}
                 onChange={(event) => {
                   setCounterTime(event.target.value);
                   setErrors({});
                 }}
-                className="bg-canvas/80"
+                className="cursor-pointer bg-canvas/80 [color-scheme:dark]"
                 aria-invalid={Boolean(errors.time)}
               />
             </div>
@@ -288,6 +296,12 @@ export function AdminReschedulePanel({ checkIn, now, onUpdated }: AdminReschedul
               />
             </div>
           </div>
+          <MeetingDatePreview
+            slots={slots}
+            date={counterDate}
+            time={counterTime}
+            excludeCheckInId={checkIn.id}
+          />
           {errors.time ? <FieldError>{errors.time}</FieldError> : null}
           <div className="flex flex-wrap justify-end gap-2">
             <Button
@@ -302,7 +316,13 @@ export function AdminReschedulePanel({ checkIn, now, onUpdated }: AdminReschedul
               <X className="size-3.5" aria-hidden />
               Cancel
             </Button>
-            <Button variant="sky" size="sm" type="submit" disabled={submitting !== null} className={cn("min-w-[140px]")}>
+            <Button
+              variant="sky"
+              size="sm"
+              type="submit"
+              disabled={submitting !== null || Boolean(exactConflict)}
+              className={cn("min-w-[140px]")}
+            >
               {submitting === "COUNTER" ? (
                 <Loader2 className="size-3.5 animate-spin" aria-hidden />
               ) : (

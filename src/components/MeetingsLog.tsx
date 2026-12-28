@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CalendarClock, CalendarPlus, CalendarRange, Clock3, ExternalLink, MapPin, Video } from "lucide-react";
 import { formatDateLong, formatEndTime, formatRelative, formatTime, formatTimestamp } from "@/lib/date";
 import { downloadMeetingIcs } from "@/lib/ics";
-import { collectMeetingLog, meetingEnd, meetingTypeOf } from "@/lib/meetings";
+import { collectMeetingLog, collectMeetings, meetingEnd, meetingTypeOf } from "@/lib/meetings";
 import type { MeetingLogEntry } from "@/lib/meetings";
 import { meetingLogPill, meetingStatusLabel, statusSummary } from "@/lib/status";
 import type { CheckIn, ViewMode } from "@/lib/types";
@@ -39,6 +39,10 @@ export function MeetingsLog({
   const [activeSection, setActiveSection] = useState<MeetingSection>("upcoming");
   const toast = useToast();
   const entries = collectMeetingLog(checkIns);
+  const meetingsByDate = new Map<string, number>();
+  for (const meeting of collectMeetings(checkIns)) {
+    meetingsByDate.set(meeting.date, (meetingsByDate.get(meeting.date) ?? 0) + 1);
+  }
   const checkInById = new Map(checkIns.map((checkIn) => [checkIn.id, checkIn]));
   const pendingInitialRequestIds = new Set(
     checkIns
@@ -210,6 +214,16 @@ export function MeetingsLog({
                         ·
                       </span>
                       <span>Asia/Dhaka</span>
+                      {!entry.isHistory && !entry.isRequest && meetingsByDate.has(entry.date) ? (
+                        <>
+                          <span className="text-zinc-700" aria-hidden>
+                            ·
+                          </span>
+                          <span className="rounded-full border border-line bg-surface-2 px-1.5 py-0.5 font-sans text-[9px] font-medium text-zinc-400">
+                            {meetingsByDate.get(entry.date)} meeting{meetingsByDate.get(entry.date) === 1 ? "" : "s"}
+                          </span>
+                        </>
+                      ) : null}
                       {entry.projectName ? (
                         <>
                           <span className="text-zinc-700" aria-hidden>
@@ -338,6 +352,7 @@ export function MeetingsLog({
                   <div className="mt-3">
                     <AdminReschedulePanel
                       checkIn={sourceCheckIn}
+                      allCheckIns={checkIns}
                       now={now}
                       onUpdated={onCheckInUpdated}
                     />

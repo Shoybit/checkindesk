@@ -24,7 +24,7 @@ import {
   isoToDhakaTime,
   toDhakaInstant,
 } from "@/lib/date";
-import { collectMeetings, findOverlap, meetingTypeOf } from "@/lib/meetings";
+import { collectMeetings, findExactTimeConflict, findOverlap, meetingTypeOf } from "@/lib/meetings";
 import type {
   CheckIn,
   ReviewDecision,
@@ -34,6 +34,7 @@ import type {
 import { cn, normalizeUrl } from "@/lib/utils";
 import { Button } from "./ui/Button";
 import { FieldError, Input, Textarea, labelClass } from "./ui/Field";
+import { MeetingDatePreview } from "./MeetingDatePreview";
 import { useToast } from "./ui/Toast";
 
 type Panel = "reschedule" | "note" | "cancel" | null;
@@ -87,6 +88,10 @@ export function ReviewerActionBar({
           slots,
           checkIn.id,
         )
+      : undefined;
+  const exactConflict =
+    panel === "reschedule" && rescheduleDate && rescheduleTime
+      ? findExactTimeConflict(slots, rescheduleDate, rescheduleTime, checkIn.id)
       : undefined;
 
   function toggleNotePanel() {
@@ -177,6 +182,7 @@ export function ReviewerActionBar({
   function handleRescheduleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
+    if (exactConflict) return;
     const next: Record<string, string> = {};
     if (!rescheduleDate) next.date = "Pick a new date.";
     if (!rescheduleTime) next.time = "Pick a new time.";
@@ -405,6 +411,7 @@ export function ReviewerActionBar({
                 <Input
                   id="reschedule-date"
                   type="date"
+                  onClick={(event) => event.currentTarget.showPicker?.()}
                   value={rescheduleDate}
                   onChange={(event) => {
                     setRescheduleDate(event.target.value);
@@ -412,7 +419,7 @@ export function ReviewerActionBar({
                   }}
                   aria-invalid={Boolean(errors.date)}
                   aria-describedby={errors.date ? "err-reschedule-date" : undefined}
-                  className="bg-canvas/80"
+                  className="cursor-pointer bg-canvas/80 [color-scheme:dark]"
                 />
                 {errors.date ? <FieldError id="err-reschedule-date">{errors.date}</FieldError> : null}
               </div>
@@ -424,6 +431,7 @@ export function ReviewerActionBar({
                   id="reschedule-time"
                   type="time"
                   step={300}
+                  onClick={(event) => event.currentTarget.showPicker?.()}
                   value={rescheduleTime}
                   onChange={(event) => {
                     setRescheduleTime(event.target.value);
@@ -431,7 +439,7 @@ export function ReviewerActionBar({
                   }}
                   aria-invalid={Boolean(errors.time)}
                   aria-describedby={errors.time ? "err-reschedule-time" : undefined}
-                  className="bg-canvas/80"
+                  className="cursor-pointer bg-canvas/80 [color-scheme:dark]"
                 />
                 {errors.time ? <FieldError id="err-reschedule-time">{errors.time}</FieldError> : null}
               </div>
@@ -450,7 +458,14 @@ export function ReviewerActionBar({
               </div>
             </div>
 
-            {conflict ? (
+            <MeetingDatePreview
+              slots={slots}
+              date={rescheduleDate}
+              time={rescheduleTime}
+              excludeCheckInId={checkIn.id}
+            />
+
+            {conflict && !exactConflict ? (
               <div
                 role="status"
                 className="flex animate-fade-in items-start gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/[0.07] px-3 py-2.5 text-xs leading-relaxed text-amber-200"
@@ -478,7 +493,7 @@ export function ReviewerActionBar({
               >
                 Cancel
               </Button>
-              <Button type="submit" variant="sky" size="sm" disabled={busy} className="min-w-[140px]">
+              <Button type="submit" variant="sky" size="sm" disabled={busy || Boolean(exactConflict)} className="min-w-[140px]">
                 {submitting === "RESCHEDULED" ? (
                   <Loader2 className="size-3.5 animate-spin" aria-hidden />
                 ) : (

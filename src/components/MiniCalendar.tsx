@@ -128,12 +128,13 @@ export function MiniCalendar({ today, checkIns, selectedDate, onSelectDate }: Mi
           }
           if (meetings.length > 0) {
             description.push(
-              meetings
-                .map(
-                  (meeting) =>
-                    `meeting at ${formatTime(meeting.time)} (${MEETING_STATUS_META[meeting.status].label.toLowerCase()}${meeting.meetingType === "IN_PERSON" ? ", in-person" : ""})`,
-                )
-                .join(", "),
+              `${meetings.length} meeting${meetings.length === 1 ? "" : "s"}: ` +
+                meetings
+                  .map(
+                    (meeting) =>
+                      `${formatTime(meeting.time)} (${MEETING_STATUS_META[meeting.status].label.toLowerCase()}${meeting.meetingType === "IN_PERSON" ? ", in-person" : ""})`,
+                  )
+                  .join(", "),
             );
           }
           const ariaLabel = `${formatDateMedium(cell.date)}${isToday ? ", today" : ""} — ${
@@ -174,6 +175,17 @@ export function MiniCalendar({ today, checkIns, selectedDate, onSelectDate }: Mi
                     />
                   ) : null}
                   {dot ? <span className={cn("size-1 rounded-full", dot, !cell.inMonth && "opacity-40")} /> : null}
+                </span>
+              ) : null}
+              {meetings.length > 0 ? (
+                <span
+                  aria-hidden
+                  className={cn(
+                    "absolute right-0.5 top-0.5 inline-flex min-w-3.5 items-center justify-center rounded-full px-0.5 font-sans text-[8px] font-semibold leading-3 tabular-nums",
+                    isSelected ? "bg-white/20 text-white" : "bg-surface-2 text-zinc-300",
+                  )}
+                >
+                  {meetings.length}
                 </span>
               ) : null}
             </button>
@@ -240,6 +252,13 @@ export function MiniCalendar({ today, checkIns, selectedDate, onSelectDate }: Mi
               ) : (
                 <p className="text-zinc-500">No check-in logged on this date.</p>
               )}
+              {selectedMeetings.length > 0 ? (
+                <p className="font-medium text-zinc-300">
+                  {selectedMeetings.length} meeting{selectedMeetings.length === 1 ? "" : "s"}
+                </p>
+              ) : (
+                <p className="text-zinc-500">No meetings scheduled on this date.</p>
+              )}
               {selectedMeetings.map((meeting) => (
                 <div key={`${meeting.checkInId}-${meeting.time}`} className="flex items-start gap-1.5">
                   <span
@@ -250,11 +269,7 @@ export function MiniCalendar({ today, checkIns, selectedDate, onSelectDate }: Mi
                     <p className="flex flex-wrap items-center gap-x-1.5">
                       <span className="font-mono tabular-nums text-zinc-300">{formatTime(meeting.time)}</span> ·{" "}
                       {meeting.label}
-                      {meeting.status === "CANCELLED" ? (
-                        <span className="rounded border border-rose-500/25 bg-rose-500/10 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wider text-rose-300">
-                          Cancelled
-                        </span>
-                      ) : null}
+                      <span className="text-zinc-500"> · {MEETING_STATUS_META[meeting.status].label}</span>
                     </p>
                     {meeting.meetingType === "IN_PERSON" ? (
                       <p className="mt-0.5 flex items-start gap-1 text-[10px] leading-relaxed text-zinc-500">

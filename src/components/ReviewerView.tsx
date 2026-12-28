@@ -377,6 +377,7 @@ export function ReviewerView({
                       ) : null}
                       <CheckInFeed
                         checkIns={visibleCheckIns}
+                        allCheckIns={checkIns}
                         totalCount={checkIns.length}
                         today={data.today}
                         selectedDate={selectedDate}

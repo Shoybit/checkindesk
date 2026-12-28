@@ -87,13 +87,28 @@ export function findOverlap(slot: TimeSlot, slots: MeetingSlot[], excludeCheckIn
   );
 }
 
+export function findExactTimeConflict(
+  slots: MeetingSlot[],
+  date: string,
+  time: string,
+  excludeCheckInId?: string,
+): MeetingSlot | undefined {
+  return slots.find(
+    (slot) =>
+      slot.checkInId !== excludeCheckInId &&
+      slot.status !== "CANCELLED" &&
+      slot.date === date &&
+      slot.time === time,
+  );
+}
+
 export interface DateConflict {
   a: MeetingSlot;
   b: MeetingSlot;
 }
 
 export function findDateConflicts(slots: MeetingSlot[], date: string): DateConflict[] {
-  const onDate = slots.filter((slot) => slot.date === date);
+  const onDate = slots.filter((slot) => slot.date === date && slot.status !== "CANCELLED");
   const conflicts: DateConflict[] = [];
   for (let i = 0; i < onDate.length; i += 1) {
     for (let j = i + 1; j < onDate.length; j += 1) {
@@ -139,8 +154,10 @@ export function getNextMeeting(checkIns: CheckIn[], now: Date): NextMeetingInfo 
   return null;
 }
 
-export function getMeetingsOnDate(checkIns: CheckIn[], date: string): MeetingSlot[] {
-  return collectMeetings(checkIns).filter((slot) => slot.date === date);
+export function getMeetingsOnDate(checkIns: CheckIn[], date: string, excludeCheckInId?: string): MeetingSlot[] {
+  return collectMeetings(checkIns).filter(
+    (slot) => slot.date === date && slot.checkInId !== excludeCheckInId,
+  );
 }
 
 export interface MeetingLogEntry {

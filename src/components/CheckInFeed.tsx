@@ -10,6 +10,8 @@ import { EmptyState } from "./ui/EmptyState";
 interface CheckInFeedProps {
   /** Check-ins to render (already filtered by date when a calendar day is selected). */
   checkIns: CheckIn[];
+  /** Full workspace set, including meetings outside the current date filter. */
+  allCheckIns: CheckIn[];
   /** Total check-ins in the workspace (before filtering). */
   totalCount: number;
   today: string;
@@ -35,6 +37,7 @@ interface CheckInFeedProps {
 
 export function CheckInFeed({
   checkIns,
+  allCheckIns,
   totalCount,
   today,
   selectedDate,
@@ -103,6 +106,7 @@ export function CheckInFeed({
             <CheckInCard
               key={checkIn.id}
               checkIn={checkIn}
+              allCheckIns={allCheckIns}
               isToday={checkIn.date === today}
               isLatest={checkIn.id === latestId}
               highlighted={selectedDate === checkIn.date}

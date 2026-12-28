@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { formatDateMedium, formatDuration, formatEndTime, formatTime, getCountdown } from "@/lib/date";
 import { downloadMeetingIcs } from "@/lib/ics";
-import { getNextMeeting, meetingEnd, meetingStart, meetingTypeOf } from "@/lib/meetings";
+import { getMeetingsOnDate, getNextMeeting, meetingEnd, meetingStart, meetingTypeOf } from "@/lib/meetings";
 import { statusSummary } from "@/lib/status";
 import type { CheckIn, ViewMode } from "@/lib/types";
 import { cn, normalizeUrl, providerFromUrl, providerShortLabel } from "@/lib/utils";
@@ -75,6 +75,7 @@ export function NextMeetingCard({ checkIns, now, today, mode }: NextMeetingCardP
   const isLive = countdown.tone === "live";
   const fromToday = checkIn.date === today;
   const summary = statusSummary(checkIn, mode, now);
+  const meetingsOnDate = getMeetingsOnDate(checkIns, meeting.date);
 
   function handleAddToCalendar() {
     downloadMeetingIcs(checkIn, meeting, now);
@@ -148,6 +149,11 @@ export function NextMeetingCard({ checkIns, now, today, mode }: NextMeetingCardP
               {meeting.date === today ? (
                 <span className="rounded border border-line bg-surface-2 px-1 py-px font-sans text-[10px] font-medium uppercase tracking-wider text-zinc-400">
                   Today
+                </span>
+              ) : null}
+              {meetingsOnDate.length > 1 ? (
+                <span className="rounded-full border border-line bg-surface-2 px-1.5 py-0.5 font-sans text-[9px] font-medium text-zinc-400">
+                  {meetingsOnDate.length} meetings
                 </span>
               ) : null}
             </span>

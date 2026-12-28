@@ -22,6 +22,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { apiFetch, errorMessage } from "@/lib/client";
+import { collectMeetings, findExactTimeConflict } from "@/lib/meetings";
 import {
   addDays,
   formatDateLong,
@@ -50,6 +51,7 @@ import type {
 } from "@/lib/types";
 import { averageProgress, cn, normalizeUrl } from "@/lib/utils";
 import { AdminReschedulePanel } from "./AdminReschedulePanel";
+import { MeetingDatePreview } from "./MeetingDatePreview";
 import { NoteThread } from "./NoteThread";
 import { ProgressBar } from "./ui/ProgressBar";
 import { Input, Select, labelClass } from "./ui/Field";
@@ -58,6 +60,7 @@ import { useToast } from "./ui/Toast";
 
 interface CheckInCardProps {
   checkIn: CheckIn;
+  allCheckIns: CheckIn[];
   isToday: boolean;
   isLatest: boolean;
   highlighted?: boolean;
@@ -76,6 +79,7 @@ interface CheckInCardProps {
 
 export function CheckInCard({
   checkIn,
+  allCheckIns,
   isToday,
   isLatest,
   highlighted = false,
@@ -350,6 +354,7 @@ export function CheckInCard({
             entry={entry}
             index={index}
             now={now}
+            allCheckIns={allCheckIns}
             checkInId={isOwner ? checkIn.id : undefined}
             onEntryUpdated={isOwner ? onCheckInUpdated : undefined}
             reviewerCheckInId={!isOwner ? checkIn.id : undefined}
@@ -383,7 +388,7 @@ export function CheckInCard({
         )}
 
         {isOwner && request && onCheckInUpdated ? (
-          <AdminReschedulePanel checkIn={checkIn} now={now} onUpdated={onCheckInUpdated} />
+          <AdminReschedulePanel checkIn={checkIn} allCheckIns={allCheckIns} now={now} onUpdated={onCheckInUpdated} />
         ) : null}
 
         {!isOwner && (request || meetingCancelled) ? (
@@ -441,6 +446,7 @@ interface EntryRowProps {
   entry: CheckInEntry;
   index: number;
   now: Date;
+  allCheckIns: CheckIn[];
   checkInId?: string;
   onEntryUpdated?: (checkIn: CheckIn) => void;
   reviewerCheckInId?: string;
@@ -462,6 +468,7 @@ function EntryRow({
   entry,
   index,
   now,
+  allCheckIns,
   checkInId,
   onEntryUpdated,
   reviewerCheckInId,
@@ -503,6 +510,11 @@ function EntryRow({
   const [reactionSaving, setReactionSaving] = useState<string | null>(null);
   const canRespond = Boolean(reviewerCheckInId && onReviewerUpdated);
   const canReact = Boolean(canRespond && reviewerName);
+  const meetingSlots = collectMeetings(allCheckIns);
+  const meetingConflict =
+    reviewerCheckInId && requestDate && requestTime
+      ? findExactTimeConflict(meetingSlots, requestDate, requestTime, reviewerCheckInId)
+      : undefined;
   const reviewerPanelId = `reviewer-entry-${reviewerCheckInId ?? checkInId ?? entry.id}`;
   const knownReactions = (entry.reactions ?? []).filter((reaction) =>
     ENTRY_REACTION_OPTIONS.some((option) => option.key === reaction.key),
@@ -665,6 +677,7 @@ function EntryRow({
 
   function handleMeetingRequestSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (meetingConflict) return;
     const trimmedLocation = requestLocation.trim();
     void sendProjectResponse("RESCHEDULED", {
       suggestedDate: requestDate,
@@ -1191,10 +1204,11 @@ function EntryRow({
                 <Input
                   id={`${reviewerPanelId}-date`}
                   type="date"
+                  onClick={(event) => event.currentTarget.showPicker?.()}
                   value={requestDate}
                   onChange={(event) => setRequestDate(event.target.value)}
                   required
-                  className="bg-canvas/80"
+                  className="cursor-pointer bg-canvas/80 [color-scheme:dark]"
                 />
               </div>
               <div>
@@ -1204,10 +1218,19 @@ function EntryRow({
                 <Input
                   id={`${reviewerPanelId}-time`}
                   type="time"
+                  onClick={(event) => event.currentTarget.showPicker?.()}
                   value={requestTime}
                   onChange={(event) => setRequestTime(event.target.value)}
                   required
-                  className="bg-canvas/80"
+                  className="cursor-pointer bg-canvas/80 [color-scheme:dark]"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <MeetingDatePreview
+                  slots={meetingSlots}
+                  date={requestDate}
+                  time={requestTime}
+                  excludeCheckInId={reviewerCheckInId}
                 />
               </div>
               <div>
@@ -1256,7 +1279,7 @@ function EntryRow({
               <div className="flex justify-end sm:col-span-2">
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || Boolean(meetingConflict)}
                   className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-indigo-500 px-3 text-xs font-medium text-white transition-colors hover:bg-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60 disabled:pointer-events-none disabled:opacity-50"
                 >
                   {saving ? (
