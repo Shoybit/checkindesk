@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { BriefcaseBusiness, CalendarDays, CalendarRange, CloudOff, History, Link2Off, Plus, RefreshCw, ShieldAlert, X } from "lucide-react";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { MobileTabs, type MobileTab } from "@/components/layout/MobileTabs";
@@ -40,6 +41,7 @@ export function ReviewerView({
   initialData?: ReviewerWorkspaceState;
 }) {
   const toast = useToast();
+  const router = useRouter();
   const [status, setStatus] = useState<LoadStatus>(initialData ? "ready" : "loading");
   const [data, setData] = useState<ReviewerWorkspaceState | null>(initialData ?? null);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +55,7 @@ export function ReviewerView({
   const [projectDescription, setProjectDescription] = useState("");
   const [projectPriority, setProjectPriority] = useState<AssignedProjectPriority>("MEDIUM");
   const [projectSubmitting, setProjectSubmitting] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const ticker = useNow(15_000);
 
   useEffect(() => {
@@ -131,6 +134,19 @@ export function ReviewerView({
     setRetryToken((value) => value + 1);
   }
 
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await apiFetch<{ ok: true }>("/api/auth/logout", { method: "POST" });
+      router.push("/login");
+      router.refresh();
+    } catch (caught) {
+      setSigningOut(false);
+      toast({ variant: "error", title: "Couldn't sign out", description: errorMessage(caught) });
+    }
+  }
+
   async function handleAssignProject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const title = projectTitle.trim();
@@ -180,6 +196,8 @@ export function ReviewerView({
         today={today}
         now={status === "ready" ? ticker : undefined}
         reviewer={status === "ready" ? (data?.reviewer ?? null) : null}
+        onSignOut={!token && initialData ? () => void handleSignOut() : undefined}
+        signingOut={signingOut}
         reviewerStatus={
           status === "ready"
             ? "live"
@@ -283,7 +301,7 @@ export function ReviewerView({
                         "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60",
                         activeTab === id
                           ? "bg-indigo-500/15 text-indigo-100"
-                          : "text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-200",
+                          : "text-zinc-500 hover:bg-white/4 hover:text-zinc-200",
                       )}
                     >
                       <Icon className="size-3.5" aria-hidden />

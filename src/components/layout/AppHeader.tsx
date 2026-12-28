@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays, Eye, PenLine, Plus, Settings2, Users } from "lucide-react";
+import { CalendarDays, Eye, Loader2, LogOut, PenLine, Plus, Settings2, Users } from "lucide-react";
 import { formatDateMedium, formatRelative, formatTime, formatTimestamp, timeDhaka } from "@/lib/date";
 import type { ActivityItem, ViewMode } from "@/lib/types";
 import { cn, initials } from "@/lib/utils";
@@ -29,6 +29,8 @@ interface AppHeaderProps {
   onMarkOneRead?: (id: string) => void | Promise<void>;
   onSelectActivity?: (item: ActivityItem) => void;
   reviewer?: { name: string; role: string } | null;
+  onSignOut?: () => void;
+  signingOut?: boolean;
   /** Whether the reviewer link is live (default), loading, inactive, or unreachable. */
   reviewerStatus?: "live" | "loading" | "inactive" | "offline";
 }
@@ -51,6 +53,8 @@ export function AppHeader({
   onMarkOneRead,
   onSelectActivity,
   reviewer,
+  onSignOut,
+  signingOut = false,
   reviewerStatus = "live",
 }: AppHeaderProps) {
   const isOwner = mode === "owner";
@@ -139,6 +143,24 @@ export function AppHeader({
                   </span>
                   <span className="max-w-[140px] truncate text-xs text-zinc-300">{reviewer.name}</span>
                 </div>
+              ) : null}
+              {onSignOut ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={onSignOut}
+                  disabled={signingOut}
+                  aria-label="Sign out"
+                  title="Sign out"
+                  className="px-2 text-zinc-400"
+                >
+                  {signingOut ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                  ) : (
+                    <LogOut className="size-3.5" aria-hidden />
+                  )}
+                  <span className="hidden sm:inline">{signingOut ? "Signing out…" : "Sign out"}</span>
+                </Button>
               ) : null}
               <span
                 className={
