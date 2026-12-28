@@ -145,6 +145,13 @@ function migrateDatabase(db: Database): boolean {
     let next = checkIn;
     let entriesChanged = false;
     const entries = next.entries.map((entry) => {
+      if (typeof entry.summary !== "string") {
+        entry = { ...entry, summary: "" };
+        entriesChanged = true;
+      } else if (entry.summary !== entry.summary.trim()) {
+        entry = { ...entry, summary: entry.summary.trim() };
+        entriesChanged = true;
+      }
       if (!entry.reactions?.length) return entry;
       let entryChanged = false;
       const reactions = entry.reactions.flatMap((reaction) => {
@@ -522,7 +529,7 @@ export async function saveCheckIn(request: SaveCheckInRequest): Promise<SaveChec
       return {
         id,
         project: entry.project,
-        summary: entry.summary,
+        summary: entry.summary?.trim() ?? "",
         status: entry.status,
         progress: clampProgress(entry.progress),
         ...(entry.link ? { link: entry.link } : {}),
@@ -626,6 +633,7 @@ export async function patchEntry(request: EntryPatchRequest): Promise<EntryPatch
       ...entry,
       status: request.status,
       progress: clampProgress(request.progress),
+      ...(request.summary !== undefined ? { summary: request.summary } : {}),
       ...(request.idea !== undefined ? { idea: request.idea } : { idea: undefined }),
       ...(request.note !== undefined ? { note: request.note } : { note: undefined }),
     };

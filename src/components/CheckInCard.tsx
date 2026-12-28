@@ -484,6 +484,7 @@ function EntryRow({
   const [expandedDetail, setExpandedDetail] = useState<EntryDetailKind | null>(null);
   const [status, setStatus] = useState<EntryStatus>(entry.status);
   const [progress, setProgress] = useState(entry.progress);
+  const [summary, setSummary] = useState(entry.summary ?? "");
   const [idea, setIdea] = useState(entry.idea ?? "");
   const [note, setNote] = useState(entry.note ?? "");
   const [reviewerPanel, setReviewerPanel] = useState<"note" | "meeting" | null>(null);
@@ -537,6 +538,7 @@ function EntryRow({
   function openEditor() {
     setStatus(entry.status);
     setProgress(entry.progress);
+    setSummary(entry.summary ?? "");
     setIdea(entry.idea ?? "");
     setNote(entry.note ?? "");
     setQuickEdit(null);
@@ -550,6 +552,7 @@ function EntryRow({
     }
     setStatus(entry.status);
     setProgress(entry.progress);
+    setSummary(entry.summary ?? "");
     setIdea(entry.idea ?? "");
     setNote(entry.note ?? "");
     setEditing(false);
@@ -576,7 +579,15 @@ function EntryRow({
         `/api/checkins/${encodeURIComponent(checkInId)}/entries/${encodeURIComponent(entry.id)}`,
         {
           method: "PATCH",
-          body: { checkInId, entryId: entry.id, status, progress, idea: idea.trim(), note: note.trim() },
+          body: {
+            checkInId,
+            entryId: entry.id,
+            status,
+            progress,
+            summary: summary.trim(),
+            idea: idea.trim(),
+            note: note.trim(),
+          },
         },
       );
       onEntryUpdated?.(result.checkIn);
@@ -847,8 +858,8 @@ function EntryRow({
         </form>
       ) : null}
 
-      {entry.summary ? (
-        <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-zinc-400">{entry.summary}</p>
+      {entry.summary?.trim() ? (
+        <p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-zinc-400">{entry.summary.trim()}</p>
       ) : null}
 
       <div className="mt-2">
@@ -1321,6 +1332,19 @@ function EntryRow({
                 className="range"
                 style={{ "--range-fill": `${progress}%` } as CSSProperties}
                 aria-valuetext={`${progress}%`}
+              />
+            </div>
+            <div className="sm:col-span-6">
+              <label htmlFor={`inline-summary-${entry.id}`} className={labelClass}>
+                Summary <span className="normal-case tracking-normal text-zinc-600">(optional)</span>
+              </label>
+              <Input
+                id={`inline-summary-${entry.id}`}
+                value={summary}
+                onChange={(event) => setSummary(event.target.value)}
+                placeholder="What moved today?"
+                maxLength={300}
+                className="bg-canvas/80"
               />
             </div>
             <div className="sm:col-span-6">

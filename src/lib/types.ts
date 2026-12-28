@@ -208,7 +208,7 @@ export interface ReviewerWorkspaceState {
 export interface CheckInEntryInput {
   id?: string;
   project: string;
-  summary: string;
+  summary?: string;
   status: EntryStatus;
   progress: number;
   link?: string;
@@ -265,6 +265,7 @@ export interface EntryPatchRequest {
   entryId: string;
   status: EntryStatus;
   progress: number;
+  summary?: string;
   idea?: string;
   note?: string;
 }

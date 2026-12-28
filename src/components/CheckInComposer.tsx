@@ -308,7 +308,6 @@ function ComposerForm({
     const next: FormErrors = {};
     for (const entry of entries) {
       if (!entry.project.trim()) next[`project-${entry.key}`] = "Project name is required.";
-      if (!entry.summary.trim()) next[`summary-${entry.key}`] = "Add a one-line summary.";
       if (entry.link.trim() && !normalizeUrl(entry.link)) {
         next[`link-${entry.key}`] = "Enter a valid link, e.g. https://github.com/org/repo/pull/48.";
       }
@@ -439,7 +438,6 @@ function ComposerForm({
 
           {entries.map((entry, index) => {
             const projectErr = errors[`project-${entry.key}`];
-            const summaryErr = errors[`summary-${entry.key}`];
             const linkErr = errors[`link-${entry.key}`];
             const blockerErr = errors[`blocker-${entry.key}`];
             return (
@@ -511,7 +509,7 @@ function ComposerForm({
 
                   <div className="sm:col-span-12">
                     <label htmlFor={`summary-${entry.key}`} className={labelClass}>
-                      Summary
+                      Summary <span className="normal-case tracking-normal text-zinc-600">(optional)</span>
                     </label>
                     <Input
                       id={`summary-${entry.key}`}
@@ -522,11 +520,8 @@ function ComposerForm({
                       }}
                       placeholder="What moved today? One crisp line."
                       maxLength={300}
-                      aria-invalid={Boolean(summaryErr)}
-                      aria-describedby={summaryErr ? `err-summary-${entry.key}` : undefined}
                       className="bg-canvas/80"
                     />
-                    {fieldError(`summary-${entry.key}`)}
                   </div>
 
                   <div className="sm:col-span-12">

@@ -92,7 +92,6 @@ export function parseSaveCheckInRequest(input: unknown): ParseResult<SaveCheckIn
     if (!project) return { ok: false, error: `Project name is required in row ${position}.` };
 
     const summary = cleanText(raw.summary, 300);
-    if (!summary) return { ok: false, error: `Add a short summary for "${project}".` };
 
     const status = raw.status as EntryStatus;
     if (!ENTRY_STATUS_ORDER.includes(status)) {
@@ -269,6 +268,7 @@ export function parseEntryPatchRequest(input: unknown): ParseResult<{
   entryId: string;
   status: EntryStatus;
   progress: number;
+  summary?: string;
   idea?: string;
   note?: string;
 }> {
@@ -283,6 +283,7 @@ export function parseEntryPatchRequest(input: unknown): ParseResult<{
   const rawProgress = typeof input.progress === "number" ? input.progress : Number(input.progress);
   if (!Number.isFinite(rawProgress)) return { ok: false, error: "Progress must be between 0 and 100." };
 
+  const summary = typeof input.summary === "string" ? input.summary.trim().slice(0, 300) : undefined;
   const idea = optionalText(input.idea)?.slice(0, 300);
   const note = optionalText(input.note)?.slice(0, 300);
   return {
@@ -292,6 +293,7 @@ export function parseEntryPatchRequest(input: unknown): ParseResult<{
       entryId,
       status,
       progress: clampProgress(rawProgress),
+      ...(summary !== undefined ? { summary } : {}),
       ...(idea ? { idea } : {}),
       ...(note ? { note } : {}),
     },
