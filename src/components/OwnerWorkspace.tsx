@@ -91,7 +91,7 @@ export function OwnerWorkspace() {
 
   const today = state?.today ?? todayDhaka();
   const now = ticker;
-  const checkIns = state?.checkIns ?? [];
+  const checkIns = (state?.checkIns ?? []).filter((checkIn): checkIn is CheckIn => Boolean(checkIn));
   const activeSubs = state ? countActiveSubs(state.subscribers) : 0;
   const latestId = checkIns[0]?.id;
   const todayCheckIn = checkIns.find((checkIn) => checkIn.date === today);
@@ -100,7 +100,7 @@ export function OwnerWorkspace() {
   const meetingCount = collectMeetingLog(checkIns).length;
   const pendingApprovals =
     checkIns.filter(needsReview).length +
-    checkIns.filter((checkIn) => checkIn.meeting?.rescheduleRequest?.status === "PENDING_ADMIN_APPROVAL").length;
+    checkIns.filter((checkIn) => checkIn?.meeting?.rescheduleRequest?.status === "PENDING_ADMIN_APPROVAL").length;
   const visibleCheckIns =
     workspaceTab === "today"
       ? todayCheckIn

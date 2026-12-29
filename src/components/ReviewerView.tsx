@@ -102,7 +102,7 @@ export function ReviewerView({
 
   const today = data?.today ?? todayDhaka();
   const now = ticker;
-  const checkIns = data?.checkIns ?? [];
+  const checkIns = (data?.checkIns ?? []).filter((checkIn): checkIn is CheckIn => Boolean(checkIn));
   const latest = checkIns[0];
   const historyCheckIns = latest ? checkIns.filter((checkIn) => checkIn.id !== latest.id) : [];
   const pendingApprovals = checkIns.filter(needsReview).length;

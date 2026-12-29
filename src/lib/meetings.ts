@@ -60,10 +60,10 @@ export function slotRangeLabel(slot: Pick<TimeSlot, "time" | "durationMin">): st
 }
 
 /** Every meeting attached to a check-in, flattened for conflict checks. */
-export function collectMeetings(checkIns: CheckIn[]): MeetingSlot[] {
+export function collectMeetings(checkIns: Array<CheckIn | null | undefined>): MeetingSlot[] {
   const slots: MeetingSlot[] = [];
-  for (const checkIn of checkIns) {
-    if (!checkIn.meeting) continue;
+  for (const checkIn of checkIns.filter((item): item is CheckIn => item != null)) {
+    if (!checkIn?.meeting?.status) continue;
     const meetingType = meetingTypeOf(checkIn.meeting);
     const location = meetingType === "IN_PERSON" ? checkIn.meeting.location?.trim() : undefined;
     slots.push({
@@ -108,7 +108,7 @@ export interface DateConflict {
 }
 
 export function findDateConflicts(slots: MeetingSlot[], date: string): DateConflict[] {
-  const onDate = slots.filter((slot) => slot.date === date && slot.status !== "CANCELLED");
+  const onDate = slots.filter((slot) => slot?.status && slot.date === date && slot.status !== "CANCELLED");
   const conflicts: DateConflict[] = [];
   for (let i = 0; i < onDate.length; i += 1) {
     for (let j = i + 1; j < onDate.length; j += 1) {
@@ -125,10 +125,10 @@ export interface NextMeetingInfo {
 }
 
 /** The live meeting if one is running right now, otherwise the soonest upcoming one. */
-export function getNextMeeting(checkIns: CheckIn[], now: Date): NextMeetingInfo | null {
+export function getNextMeeting(checkIns: Array<CheckIn | null | undefined>, now: Date): NextMeetingInfo | null {
   const entries = checkIns
     .filter((checkIn): checkIn is CheckIn & { meeting: Meeting } =>
-      checkIn.meeting !== undefined && checkIn.meeting.status !== "CANCELLED",
+      checkIn != null && checkIn.meeting?.status != null && checkIn.meeting.status !== "CANCELLED",
     )
     .map((checkIn) => ({
       checkIn,
@@ -189,11 +189,11 @@ export interface MeetingLogEntry {
  * in `history[]` and any pending reschedule request. Used only by the Meetings
  * tab; calendar dots and conflict checks use active meetings via collectMeetings.
  */
-export function collectMeetingLog(checkIns: CheckIn[]): MeetingLogEntry[] {
+export function collectMeetingLog(checkIns: Array<CheckIn | null | undefined>): MeetingLogEntry[] {
   const log: MeetingLogEntry[] = [];
-  for (const checkIn of checkIns) {
-    const meeting = checkIn.meeting;
-    if (!meeting) continue;
+  for (const checkIn of checkIns.filter((item): item is CheckIn => item != null)) {
+    const meeting = checkIn?.meeting;
+    if (!meeting?.status) continue;
     const notes = checkIn.notes ?? [];
     const shared = {
       checkInId: checkIn.id,

@@ -58,7 +58,7 @@ export function WorkspaceTabs({
               "inline-flex h-8 items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-1 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400/60 sm:gap-1.5 sm:px-3.5 sm:text-xs",
               selected
                 ? "border-indigo-500/30 bg-indigo-500/15 text-indigo-100"
-                : "border-transparent text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200",
+                : "border-transparent text-zinc-400 hover:bg-white/4 hover:text-zinc-200",
             )}
           >
             <Icon className={cn("size-3.5", selected ? "text-indigo-300" : "text-zinc-500")} aria-hidden />
@@ -66,7 +66,7 @@ export function WorkspaceTabs({
             {count !== undefined ? (
               <span
                 className={cn(
-                  "inline-flex h-4 min-w-4 items-center justify-center rounded-md border px-1 font-mono text-[9px] tabular-nums sm:h-[18px] sm:min-w-[20px] sm:text-[10px]",
+                  "inline-flex h-4 min-w-4 items-center justify-center rounded-md border px-1 font-mono text-[9px] tabular-nums sm:h-4.5 sm:min-w-5 sm:text-[10px]",
                   selected
                     ? "border-indigo-500/30 bg-indigo-500/15 text-indigo-200"
                     : "border-line bg-surface-2 text-zinc-500",
@@ -78,9 +78,9 @@ export function WorkspaceTabs({
             {item.value === "all" ? (
               <span
                 className={cn(
-                  "inline-flex h-4 min-w-4 items-center justify-center rounded-md border px-1 font-mono text-[9px] tabular-nums sm:h-[18px] sm:min-w-[20px] sm:text-[10px]",
+                  "inline-flex h-4 min-w-4 items-center justify-center rounded-md border px-1 font-mono text-[9px] tabular-nums sm:h-4.5 sm:min-w-5 sm:text-[10px]",
                   pendingCount > 0
-                    ? "border-amber-500/20 bg-amber-500/[0.06] text-amber-300"
+                    ? "border-amber-500/20 bg-amber-500/6 text-amber-300"
                     : "border-line bg-surface-2 text-zinc-600",
                 )}
                 title={`${pendingCount} pending approvals`}

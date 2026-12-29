@@ -48,10 +48,10 @@ export function MeetingsLog({
   const pendingInitialRequestIds = new Set(
     checkIns
       .filter(
-        (checkIn) =>
-          checkIn.meeting?.status === "PENDING" &&
-          (checkIn.meeting.rescheduleRequest?.status === "PENDING_ADMIN_APPROVAL" ||
-            checkIn.meeting.rescheduleRequest?.status === "PENDING_REVIEWER_APPROVAL"),
+        (checkIn): checkIn is CheckIn =>
+          checkIn?.meeting?.status === "PENDING" &&
+          (checkIn.meeting?.rescheduleRequest?.status === "PENDING_ADMIN_APPROVAL" ||
+            checkIn.meeting?.rescheduleRequest?.status === "PENDING_REVIEWER_APPROVAL"),
       )
       .map((checkIn) => checkIn.id),
   );

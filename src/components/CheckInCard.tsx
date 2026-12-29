@@ -151,10 +151,10 @@ export function CheckInCard({
   const [entryFilter, setEntryFilter] = useState<"all" | "inProgress" | "done" | "blocked">("all");
   const request = checkIn.meeting?.rescheduleRequest;
   const meetingCancelled = checkIn.meeting?.status === "CANCELLED";
-  const blockedCount = checkIn.entries.filter((entry) => entry.status === "BLOCKED").length;
-  const doneCount = checkIn.entries.filter((entry) => entry.status === "APPROVED").length;
+  const blockedCount = checkIn.entries.filter((entry) => entry?.status === "BLOCKED").length;
+  const doneCount = checkIn.entries.filter((entry) => entry?.status === "APPROVED").length;
   const inProgressCount = checkIn.entries.filter(
-    (entry) => entry.status === "PENDING" || entry.status === "RESCHEDULED",
+    (entry) => entry?.status === "PENDING" || entry?.status === "RESCHEDULED",
   ).length;
   const showStatusFilters = mode === "reviewer" && checkIn.entries.length >= 2;
   const visibleEntries = checkIn.entries
@@ -162,9 +162,9 @@ export function CheckInCard({
     .filter(
       ({ entry }) =>
         entryFilter === "all" ||
-        (entryFilter === "inProgress" && (entry.status === "PENDING" || entry.status === "RESCHEDULED")) ||
-        (entryFilter === "blocked" && entry.status === "BLOCKED") ||
-        (entryFilter === "done" && entry.status === "APPROVED"),
+        (entryFilter === "inProgress" && (entry?.status === "PENDING" || entry?.status === "RESCHEDULED")) ||
+        (entryFilter === "blocked" && entry?.status === "BLOCKED") ||
+        (entryFilter === "done" && entry?.status === "APPROVED"),
     );
   const projectNotesByEntry = new Map(
     checkIn.entries.map((entry) => [
